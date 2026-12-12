@@ -66,7 +66,23 @@ export interface RevisionCommittedPayload {
   operations: Operation[];
   reason: string;
   playable: boolean;
-  impact?: { entities?: string[]; aabb?: { min: Vec3; max: Vec3 } | null; chunks?: string[] };
+  impact?: EditImpact;
+}
+
+/** Impact report of a commit: generator stages fill entities/aabb/chunks;
+ * local edits add the typed/spatial analysis and derived hashes. */
+export interface EditImpact {
+  entities?: string[];
+  aabb?: { min: Vec3; max: Vec3 } | null;
+  chunks?: string[];
+  fields?: string[];
+  rebuild?: string[];
+  changed?: string[];
+  unchanged?: string[];
+  spatial?: { children: string[]; shadow_neighbours: string[] };
+  other_entities_unchanged?: boolean;
+  rollback_to?: string;
+  rollback_ordinal?: number;
 }
 
 export interface WorldEvent {

@@ -180,6 +180,8 @@ async def list_revisions(db: AsyncSession, ctx: WFContext, world_id: str, branch
          "run_id": r.run_id, "task_id": r.task_id, "event_seq": r.event_seq,
          "entity_count": len(r.manifest["entities"]),
          "operation_count": len(r.operations), "manifest_hash": r.manifest_hash,
+         "content_hash": protocol.canonical_hash({"entities": r.manifest["entities"],
+                                                  "environment": r.manifest["environment"]}),
          "is_work_head": r.id == branch.work_head, "is_stable": r.id == branch.stable_head,
          "created_at": r.created_at.isoformat() if r.created_at else None}
         for r in rows[:limit]

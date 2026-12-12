@@ -19,7 +19,7 @@ def _pinned() -> set[str]:
         for line in (ROOT / req).read_text(encoding="utf-8").splitlines():
             line = line.split("#", 1)[0].strip()
             if line:
-                names.add(re.split(r"[\[=<>~! ]", line, 1)[0].lower().replace("_", "-"))
+                names.add(re.split(r"[\[=<>~! ]", line, maxsplit=1)[0].lower().replace("_", "-"))
     return names
 
 

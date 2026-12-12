@@ -7,7 +7,8 @@ GLB assets it needs plus the typed operations of one revision.
 """
 
 import random
-from dataclasses import dataclass
+from collections.abc import Callable
+from dataclasses import dataclass, field
 
 from app.domain.worldfactory.generators.glb import Material, MeshBuilder
 
@@ -28,9 +29,24 @@ OCHRE = Material((0.78, 0.53, 0.26, 1.0), roughness=0.85, name="render-ochre")
 
 @dataclass(frozen=True)
 class AssetSpec:
+    """A catalogue asset this stage needs. `build` runs only on a cache miss."""
+
     asset_ref: str
-    data: bytes
+    build: Callable[[], bytes]
+    category: str
+    params: dict = field(default_factory=dict)
+    tags: tuple[str, ...] = ()
     media_type: str = "model/gltf-binary"
+
+    @property
+    def data(self) -> bytes:
+        return self.build()
+
+    @property
+    def cache_inputs(self) -> dict:
+        """Everything that determines the bytes (generator cache key)."""
+        return {"generator": GENERATOR_ID, "generator_version": GENERATOR_VERSION,
+                "asset_ref": self.asset_ref, "params": self.params}
 
 
 @dataclass(frozen=True)
@@ -102,16 +118,35 @@ def _unit_box(material: Material) -> bytes:
     return builder.to_glb()
 
 
-def stage_terrain(seed: int) -> Stage:
-    half = WORLD_SIZE_M / 2
+def _material_params(material: Material) -> dict:
+    return {"material": material.name, "base_color": list(material.base_color),
+            "roughness": material.roughness}
+
+
+def _ground_glb() -> bytes:
     ground = MeshBuilder()
     ground.add_box((0.0, -0.25, 0.0), (WORLD_SIZE_M, 0.5, WORLD_SIZE_M), GRASS, "ground")
+    return ground.to_glb()
+
+
+def _road_glb() -> bytes:
     road = MeshBuilder()
     road.add_box((0.0, 0.01, 0.0), (ROAD_WIDTH_M, 0.02, WORLD_SIZE_M), ASPHALT, "carriageway")
     offset = ROAD_WIDTH_M / 2 + SIDEWALK_WIDTH_M / 2
     for side in (-1, 1):
         road.add_box((side * offset, 0.075, 0.0), (SIDEWALK_WIDTH_M, 0.15, WORLD_SIZE_M),
                      CONCRETE, "sidewalk")
+    return road.to_glb()
+
+
+def _roof_glb() -> bytes:
+    roof = MeshBuilder()
+    roof.add_gable_roof((0.0, 0.0, 0.0), 1.0, 1.0, 1.0, ROOF, "gable")
+    return roof.to_glb()
+
+
+def stage_terrain(seed: int) -> Stage:
+    half = WORLD_SIZE_M / 2
     operations = [
         {"op": "environment.set", "environment": {
             "sun": {"azimuth_deg": 220.0, "elevation_deg": 38.0},
@@ -125,8 +160,13 @@ def stage_terrain(seed: int) -> Stage:
             components={"label": "Rue principale", "road": {"width_m": ROAD_WIDTH_M}})},
     ]
     return Stage(
-        assets=[AssetSpec(_ref("terrain-flat"), ground.to_glb()),
-                AssetSpec(_ref("road-straight"), road.to_glb())],
+        assets=[
+            AssetSpec(_ref("terrain-flat"), _ground_glb, "terrain/ground",
+                      {"size_m": WORLD_SIZE_M, **_material_params(GRASS)}, ("terrain", "flat")),
+            AssetSpec(_ref("road-straight"), _road_glb, "infrastructure/road",
+                      {"length_m": WORLD_SIZE_M, "width_m": ROAD_WIDTH_M,
+                       "sidewalk_m": SIDEWALK_WIDTH_M}, ("road", "sidewalk")),
+        ],
         operations=operations,
         reason="Terrain plat 100×100 m et rue avec trottoirs générés",
         entity_ids=["terrain", "road-main"],
@@ -144,7 +184,9 @@ def stage_volumes(seed: int) -> Stage:
         for b in buildings
     ]
     return Stage(
-        assets=[AssetSpec(_ref("building-volume"), _unit_box(NEUTRAL))],
+        assets=[AssetSpec(_ref("building-volume"), lambda: _unit_box(NEUTRAL),
+                          "architecture/volume", {"unit": "box", **_material_params(NEUTRAL)},
+                          ("building", "greybox"))],
         operations=operations,
         reason="Cinq volumes de bâtiments instanciés depuis un seul maillage partagé",
         entity_ids=[b.entity_id for b in buildings],
@@ -154,8 +196,6 @@ def stage_volumes(seed: int) -> Stage:
 
 def stage_roofs(seed: int) -> Stage:
     buildings = layout(seed)
-    roof = MeshBuilder()
-    roof.add_gable_roof((0.0, 0.0, 0.0), 1.0, 1.0, 1.0, ROOF, "gable")
     operations = []
     for b in buildings:
         # Child of the building: local units are relative to the unit volume
@@ -166,7 +206,8 @@ def stage_roofs(seed: int) -> Stage:
             components={"label": f"Toiture {b.entity_id[-3:]}",
                         "roof": {"type": "gable", "height_m": b.roof_height}})})
     return Stage(
-        assets=[AssetSpec(_ref("roof-gable"), roof.to_glb())],
+        assets=[AssetSpec(_ref("roof-gable"), _roof_glb, "architecture/roof",
+                          {"type": "gable", **_material_params(ROOF)}, ("roof", "terracotta"))],
         operations=operations,
         reason="Toitures à deux pans ajoutées comme composants enfants des cinq bâtiments",
         entity_ids=[op["entity"]["entity_id"] for op in operations],
@@ -178,7 +219,9 @@ def stage_facade_variant(seed: int) -> Stage:
     buildings = layout(seed)
     target = buildings[2]
     return Stage(
-        assets=[AssetSpec(_ref("building-volume-ochre"), _unit_box(OCHRE))],
+        assets=[AssetSpec(_ref("building-volume-ochre"), lambda: _unit_box(OCHRE),
+                          "architecture/volume", {"unit": "box", **_material_params(OCHRE)},
+                          ("building", "ochre", "render"))],
         operations=[{"op": "entity.upsert", "entity": entity(
             target.entity_id, _ref("building-volume-ochre"), (target.x, 0.0, target.z),
             (target.width, target.height, target.depth),

@@ -7,7 +7,8 @@ an Authorization header). Every lookup is tenant-scoped server side.
 
 import asyncio
 import json
-from typing import Any
+from collections.abc import Awaitable, Callable
+from typing import Any, TypeVar
 
 from fastapi import APIRouter, Body, Depends, Header, Query, Request, Response
 from fastapi.responses import JSONResponse, StreamingResponse
@@ -16,7 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import SessionLocal, get_db
 from app.core.models import User
-from app.domain.worldfactory import journal, worlds
+from app.domain.worldfactory import catalogue, edits, history, journal, worlds
 from app.domain.worldfactory.blobs import read_authorized_blob
 from app.domain.worldfactory.config import get_wf_settings
 from app.domain.worldfactory.errors import WFError, WFRoute, not_found
@@ -29,6 +30,8 @@ from app.domain.worldfactory.tenancy import (
     get_wf_context,
     require_write,
 )
+
+T = TypeVar("T")
 
 router = APIRouter(prefix="/api/wf/v1", tags=["worldfactory"], route_class=WFRoute)
 
@@ -99,6 +102,75 @@ async def get_revisions(world_id: str, branch_id: str,
     return await worlds.list_revisions(db, ctx, world_id, branch_id, before=before, limit=limit)
 
 
+@router.get("/worlds/{world_id}/branches/{branch_id}/revisions/{revision_id}/lock")
+async def get_revision_lock(world_id: str, branch_id: str, revision_id: str,
+                            ctx: WFContext = Depends(get_wf_context),
+                            db: AsyncSession = Depends(get_db)) -> dict:
+    """Exact pinning of a revision (asset refs -> blob + catalogue manifest hash)."""
+    branch = await worlds.get_branch(db, ctx, world_id, branch_id)
+    revision = await journal.load_revision(db, ctx.tenant_id, revision_id)
+    if revision.branch_id != branch.id:
+        raise not_found("revision")
+    return await catalogue.lockfile(db, ctx.tenant_id, revision)
+
+
+@router.post("/worlds/{world_id}/branches/{branch_id}/edits", status_code=202)
+async def post_edit(world_id: str, branch_id: str, body: dict[str, Any] = Body(...),
+                    idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
+                    ctx: WFContext = Depends(get_wf_context),
+                    db: AsyncSession = Depends(get_db)) -> JSONResponse:
+    require_write(ctx)
+    response, status_code = await idempotent(
+        db, ctx, f"POST /worlds/{world_id}/branches/{branch_id}/edits", idempotency_key, body,
+        lambda: edits.create_edit(db, ctx, world_id, branch_id, body))
+    return JSONResponse(response, status_code=status_code)
+
+
+@router.post("/worlds/{world_id}/branches/{branch_id}/rollback", status_code=201)
+async def post_rollback(world_id: str, branch_id: str, body: dict[str, Any] = Body(...),
+                        idempotency_key: str | None = Header(default=None,
+                                                             alias="Idempotency-Key"),
+                        ctx: WFContext = Depends(get_wf_context),
+                        db: AsyncSession = Depends(get_db)) -> JSONResponse:
+    require_write(ctx)
+    response, status_code = await idempotent(
+        db, ctx, f"POST /worlds/{world_id}/branches/{branch_id}/rollback", idempotency_key,
+        body, lambda: history.rollback(db, ctx, world_id, branch_id, body), status_code=201)
+    return JSONResponse(response, status_code=status_code)
+
+
+@router.post("/worlds/{world_id}/branches/{branch_id}/fork", status_code=201)
+async def post_fork(world_id: str, branch_id: str, body: dict[str, Any] = Body(...),
+                    idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
+                    ctx: WFContext = Depends(get_wf_context),
+                    db: AsyncSession = Depends(get_db)) -> JSONResponse:
+    require_write(ctx)
+    response, status_code = await idempotent(
+        db, ctx, f"POST /worlds/{world_id}/branches/{branch_id}/fork", idempotency_key, body,
+        lambda: history.fork(db, ctx, world_id, branch_id, body), status_code=201)
+    return JSONResponse(response, status_code=status_code)
+
+
+# --------------------------------------------------------------------- catalogue
+
+@router.get("/assets")
+async def list_assets(query: str | None = Query(default=None, max_length=100),
+                      category: str | None = Query(default=None, max_length=100),
+                      cursor: str | None = Query(default=None, max_length=36),
+                      limit: int = Query(default=50, ge=1, le=200),
+                      ctx: WFContext = Depends(get_wf_context),
+                      db: AsyncSession = Depends(get_db)) -> dict:
+    return await catalogue.list_versions(db, ctx.tenant_id, query=query, category=category,
+                                         cursor=cursor, limit=limit)
+
+
+@router.get("/assets/{asset_id}/versions/{version}")
+async def get_asset_version(asset_id: str, version: str,
+                            ctx: WFContext = Depends(get_wf_context),
+                            db: AsyncSession = Depends(get_db)) -> dict:
+    return await catalogue.get_version(db, ctx.tenant_id, asset_id, version)
+
+
 # ------------------------------------------------------------------------- SSE
 
 def _sse(event: Event) -> str:
@@ -109,6 +181,26 @@ def _sse(event: Event) -> str:
 def _control(kind: str, **fields: Any) -> str:
     data = json.dumps({"type": kind, **fields}, separators=(",", ":"))
     return f"event: control\ndata: {data}\n\n"
+
+
+async def _shielded(make: Callable[[], Awaitable[T]]) -> T:
+    """Run a DB read so that a client disconnect (task cancellation) cannot cut
+    asyncpg mid-protocol: the read finishes and its session closes cleanly,
+    instead of a broken connection going back to the pool (the chassis engine
+    has no pre-ping) and failing the next, unrelated request."""
+    task = asyncio.ensure_future(make())
+    task.add_done_callback(lambda t: t.cancelled() or t.exception())  # never "unretrieved"
+    return await asyncio.shield(task)
+
+
+async def _read_events(branch_pk: str, tenant_id: str, cursor: int, limit: int) -> list[Event]:
+    async with SessionLocal() as session:
+        return list((
+            await session.execute(
+                select(Event).where(Event.branch_id == branch_pk,
+                                    Event.tenant_id == tenant_id, Event.seq > cursor)
+                .order_by(Event.seq).limit(limit))
+        ).scalars().all())
 
 
 async def _still_allowed(user_id: int, tenant_id: str) -> bool:
@@ -161,13 +253,8 @@ async def stream_events(
         while True:
             if await request.is_disconnected():
                 return
-            async with SessionLocal() as session:
-                rows = (
-                    await session.execute(
-                        select(Event).where(Event.branch_id == branch_pk,
-                                            Event.tenant_id == tenant_id, Event.seq > cursor)
-                        .order_by(Event.seq).limit(settings.sse_batch))
-                ).scalars().all()
+            rows = await _shielded(
+                lambda: _read_events(branch_pk, tenant_id, cursor, settings.sse_batch))
             for event in rows:
                 if event.seq != cursor + 1:
                     yield _control("resync_required", reason="gap", watermark=cursor)
@@ -180,7 +267,7 @@ async def stream_events(
             now = loop.time()
             if now - last_auth >= settings.sse_auth_recheck_seconds:
                 last_auth = now
-                if not await _still_allowed(user_id, tenant_id):
+                if not await _shielded(lambda: _still_allowed(user_id, tenant_id)):
                     yield _control("unauthorized")
                     return
             if now - last_write >= settings.sse_keepalive_seconds:

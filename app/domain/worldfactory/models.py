@@ -272,3 +272,43 @@ class IdempotencyKey(Base):
     response = Column(JSONType, nullable=False)
     status_code = Column(Integer, nullable=False)
     created_at = _created_col()
+
+
+class Asset(Base):
+    """Logical catalogue entry, owned by a tenant (reused across its worlds)."""
+
+    __tablename__ = "wf_assets"
+    __table_args__ = (UniqueConstraint("tenant_id", "asset_id", name="uq_wf_asset_logical"),)
+
+    id = _id_col()
+    tenant_id = Column(
+        String(36), ForeignKey("wf_tenants.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    asset_id = Column(String(120), nullable=False)  # logical id, e.g. building-volume
+    category = Column(String(120), nullable=False)
+    tags = Column(JSONType, nullable=False, default=list)
+    created_at = _created_col()
+
+
+class AssetVersion(Base):
+    """Immutable published version. Content never changes once written."""
+
+    __tablename__ = "wf_asset_versions"
+    __table_args__ = (
+        UniqueConstraint("asset_pk", "version", name="uq_wf_asset_version"),
+        CheckConstraint("status IN ('candidate','validated')", name="ck_wf_asset_version_status"),
+    )
+
+    id = _id_col()
+    tenant_id = Column(String(36), ForeignKey("wf_tenants.id", ondelete="CASCADE"), nullable=False)
+    asset_pk = Column(String(36), ForeignKey("wf_assets.id", ondelete="CASCADE"), nullable=False)
+    version = Column(String(32), nullable=False)
+    manifest = Column(JSONType, nullable=False)
+    manifest_hash = Column(String(64), nullable=False)
+    sha256 = Column(String(64), ForeignKey("wf_blobs.sha256"), nullable=False)
+    media_type = Column(String(100), nullable=False)
+    size_bytes = Column(Integer, nullable=False)
+    # Canonical hash of generator id/version + parameters: the build cache key.
+    cache_key = Column(String(64), nullable=True)
+    status = Column(String(16), nullable=False, default="validated")
+    created_at = _created_col()

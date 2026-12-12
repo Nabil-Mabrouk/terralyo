@@ -28,6 +28,8 @@ export class NetCut {
   }
 
   start(): Promise<void> {
+    this.blocked = false; // a previous stop() cut every connection
+    if (this.server.listening) return Promise.resolve();
     return new Promise((resolve) => this.server.listen(this.listenPort, "127.0.0.1", resolve));
   }
 

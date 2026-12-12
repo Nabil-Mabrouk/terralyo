@@ -110,3 +110,28 @@
 @media (prefers-reduced-motion: reduce) {
   .wf-studio * { transition: none !important; animation: none !important; }
 }
+
+/* M2 — local edits, impact report, restore/fork notices. */
+.wf-edit { display: grid; gap: 6px; margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--wf-border); }
+.wf-edit label { font-weight: 600; font-size: 12px; }
+.wf-edit textarea { background: var(--wf-bg); color: var(--wf-text); border: 1px solid var(--wf-border); border-radius: 6px; padding: 6px 8px; font: inherit; font-size: 13px; resize: vertical; }
+.wf-edit textarea:focus-visible { outline: 2px solid var(--wf-accent); outline-offset: 1px; }
+.wf-edit > .wf-button-sm { justify-self: start; background: var(--wf-accent); color: #0b1a16; border-color: var(--wf-accent); }
+.wf-chips { display: flex; flex-wrap: wrap; gap: 4px; }
+.wf-chip { background: transparent; color: var(--wf-muted); border: 1px solid var(--wf-border); border-radius: 999px; padding: 2px 8px; font: inherit; font-size: 11px; cursor: pointer; }
+.wf-chip:hover { color: var(--wf-text); border-color: var(--wf-accent); }
+.wf-edit-error { color: var(--wf-red); }
+.wf-edit-error ul { margin: 4px 0 0; padding-left: 16px; color: var(--wf-muted); }
+.wf-swatch { display: inline-block; width: 12px; height: 12px; border-radius: 3px; border: 1px solid var(--wf-border); vertical-align: -2px; }
+.wf-impact { border-left: 2px solid var(--wf-accent); padding-left: 10px; }
+.wf-impact p { margin: 0 0 6px; }
+.wf-impact .wf-button-sm { margin-top: 8px; }
+.wf-notice {
+  position: absolute; left: 50%; bottom: 52px; transform: translateX(-50%); max-width: 80%;
+  background: rgba(16, 19, 24, .88); border: 1px solid var(--wf-accent); border-radius: 8px;
+  padding: 6px 12px; font-size: 13px;
+}
+.wf-link { background: none; border: 0; color: var(--wf-accent); cursor: pointer; font: inherit; text-decoration: underline; padding: 0; }
+.wf-assets { border-collapse: collapse; width: 100%; max-width: 900px; font-size: 13px; }
+.wf-assets th, .wf-assets td { text-align: left; padding: 6px 10px; border-bottom: 1px solid var(--wf-border); }
+.wf-assets th { color: var(--wf-muted); font-weight: 600; font-size: 12px; }

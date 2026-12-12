@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
 import SEO from "../../../components/seo/SEO";
 import { useAuth } from "../../../context/AuthContext";
 import { WFApiError, wfApi, type RevisionSummary, type RunState, type WorldSummary } from "../api/client";
-import type { SceneEntity, WorldEvent } from "../protocol/types";
+import type { RevisionCommittedPayload, SceneEntity, WorldEvent } from "../protocol/types";
 import { LiveWorld } from "../runtime/liveWorld";
 import { SceneRuntime } from "../runtime/sceneRuntime";
 import "./studio.css";
@@ -33,6 +33,26 @@ function describeEvent(event: WorldEvent): string {
     case "run.summary": return String(p.message ?? "Résumé");
     default: return event.type;
   }
+}
+
+const REBUILD_LABEL: Record<string, string> = {
+  local_material: "matériau local", preview: "aperçu", mesh: "maillage", collision: "collision",
+  shadows: "ombres", footprint: "emprise au sol", nav: "navigation", audio_source: "source sonore",
+  audio_mix: "mix audio",
+};
+const DOMAIN_LABEL: Record<string, string> = {
+  mesh: "maillage", collision: "collision", nav: "navigation", materials: "matériaux", audio: "son",
+};
+const label = (map: Record<string, string>, items: string[] = []) =>
+  items.map((i) => map[i] ?? i).join(", ") || "—";
+
+function suggestionsFor(entity: SceneEntity): string[] {
+  const components = entity.components as { dimensions_m?: unknown; roof?: unknown; audio?: unknown };
+  const list = components.dimensions_m
+    ? ["Enduit bleu", "Ajoute un étage", "Rends la façade plus ancienne", "Ajoute un son de fontaine"]
+    : components.roof ? ["Toiture grise", "Toiture terre cuite"]
+      : ["Teinte verte", "Ajoute un son de vagues"];
+  return components.audio ? [...list, "Plus fort", "Coupe le son"] : list;
 }
 
 function entityLabel(entity: SceneEntity): string {
@@ -70,8 +90,10 @@ export default function StudioPage() {
       </div>
     );
   }
-  if (!world?.branch) return <div className="wf-studio wf-center">Chargement du monde…</div>;
-  return <Studio world={world} branchId={world.branch.branch_id} />;
+  if (!world?.branch || world.world_id !== worldId) {
+    return <div className="wf-studio wf-center">Chargement du monde…</div>;
+  }
+  return <Studio key={world.world_id} world={world} branchId={world.branch.branch_id} />;
 }
 
 function Studio({ world, branchId }: { world: WorldSummary; branchId: string }) {
@@ -88,6 +110,9 @@ function Studio({ world, branchId }: { world: WorldSummary; branchId: string }) 
   );
   const [run, setRun] = useState<RunState | null>(null);
   const [stats, setStats] = useState<ReturnType<SceneRuntime["stats"]> | null>(null);
+  const [sound, setSound] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+  const navigate = useNavigate();
   const reducedMotion = useMemo(
     () => window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false, [],
   );
@@ -149,6 +174,43 @@ function Studio({ world, branchId }: { world: WorldSummary; branchId: string }) 
     setRun(await wfApi.command(runId, name));
   }
 
+  const busy = run !== null && ACTIVE.has(run.status);
+
+  async function restore(targetRevision: string, why: string) {
+    const head = state.live?.revision_id;
+    if (!head) return;
+    try {
+      const result = await wfApi.rollback(world.world_id, branchId, head, targetRevision, crypto.randomUUID());
+      live.backToLive();
+      setNotice(`${why} : nouvelle révision v${result.ordinal}, contenu identique à la cible.`);
+    } catch (e) {
+      setNotice(e instanceof WFApiError ? e.message : String(e));
+    }
+  }
+
+  async function forkFrom(revisionId: string, ordinal: number | undefined) {
+    try {
+      const fork = await wfApi.fork(world.world_id, branchId, revisionId,
+        `${world.name.slice(0, 150)} — copie v${ordinal ?? "?"}`, crypto.randomUUID());
+      navigate(`/studio/${fork.world_id}`);
+    } catch (e) {
+      setNotice(e instanceof WFApiError ? e.message : String(e));
+    }
+  }
+
+  function toggleSound() {
+    runtimeRef.current?.setAudioEnabled(!sound);
+    setSound(!sound);
+  }
+
+  // Latest local edit or rollback of the live branch, with its impact report.
+  const lastEdit = state.events.find((e) => {
+    if (e.type !== "revision.committed") return false;
+    const impact = (e.payload as unknown as RevisionCommittedPayload).impact;
+    return Boolean(impact?.fields || impact?.rollback_to);
+  });
+  const lastEditPayload = lastEdit ? (lastEdit.payload as unknown as RevisionCommittedPayload) : null;
+
   const displayed = state.displayed;
   const entities = displayed?.entities ?? [];
   const selectedEntity = entities.find((e) => e.entity_id === selected) ?? null;
@@ -157,6 +219,11 @@ function Studio({ world, branchId }: { world: WorldSummary; branchId: string }) 
   const provenance = (displayed?.provenance ?? {}) as Record<string, unknown>;
   const loadingAssets = displayed !== null && rendered !== displayed.revision_id;
   const timeline = [...revisions].sort((a, b) => a.ordinal - b.ordinal);
+  const timelineRef = useRef<HTMLOListElement>(null);
+  useEffect(() => {
+    timelineRef.current?.querySelector(".wf-rev-current")
+      ?.scrollIntoView({ block: "nearest", inline: "nearest", behavior: reducedMotion ? "auto" : "smooth" });
+  }, [revisions, state.mode, state.historyRevisionId, reducedMotion]);
 
   return (
     <div className="wf-studio">
@@ -178,6 +245,10 @@ function Studio({ world, branchId }: { world: WorldSummary; branchId: string }) 
           </span>
         )}
         <span className="wf-cost" title="Aucun modèle externe n'est configuré">Coût IA : 0 USD</span>
+        <button className="wf-button-sm" aria-pressed={sound} onClick={toggleSound}
+          title="Les sources sonores sont marquées par une sphère verte dans la scène">
+          {sound ? "Son activé" : "Activer le son"}
+        </button>
         <span className={`wf-stream wf-stream-${state.stream}`} aria-live="polite">
           {state.stream === "open" ? "● en direct" : state.stream === "retrying" ? "◌ reconnexion…" : state.stream}
         </span>
@@ -220,13 +291,23 @@ function Studio({ world, branchId }: { world: WorldSummary; branchId: string }) 
         <div ref={hostRef} className="wf-canvas-host" data-testid="wf-viewport"
           data-rendered-revision={rendered ?? ""} data-entity-count={entities.length}
           data-live-revision={state.live?.revision_id ?? ""} data-resync-count={state.resyncCount}
-          data-stream={state.stream} />
+          data-stream={state.stream} data-audio-sources={stats?.audioSources ?? 0} />
         <div className="wf-overlay">
           {state.mode === "history" && (
             <div className="wf-history-banner" role="status">
               Historique — révision {timeline.find((r) => r.revision_id === state.historyRevisionId)?.ordinal ?? "?"}
               {state.newRevisionsWhileAway > 0 && ` · ${state.newRevisionsWhileAway} nouvelle(s) révision(s)`}
               <button className="wf-button-sm" onClick={() => live.backToLive()}>Retour au direct</button>
+              <button className="wf-button-sm" disabled={busy || !state.historyRevisionId}
+                title={busy ? "Un run modifie ce monde" : "Crée une nouvelle révision avec ce contenu ; l'historique est conservé"}
+                onClick={() => state.historyRevisionId && void restore(state.historyRevisionId, "Version restaurée")}>
+                Restaurer cette version
+              </button>
+              <button className="wf-button-sm" disabled={!state.historyRevisionId}
+                onClick={() => state.historyRevisionId && void forkFrom(state.historyRevisionId,
+                  timeline.find((r) => r.revision_id === state.historyRevisionId)?.ordinal)}>
+                Dupliquer en nouveau monde
+              </button>
             </div>
           )}
           {state.lastHighlight && state.mode === "live" && (
@@ -234,6 +315,11 @@ function Studio({ world, branchId }: { world: WorldSummary; branchId: string }) 
           )}
           {loadingAssets && <div className="wf-loading">Chargement des assets…</div>}
           {assetError && <div className="wf-error-toast" role="alert">{assetError}</div>}
+          {notice && (
+            <div className="wf-notice" role="status">
+              {notice} <button className="wf-link" onClick={() => setNotice(null)}>Fermer</button>
+            </div>
+          )}
           {state.error && <div className="wf-error-toast" role="alert">{state.error}</div>}
           {entities.length === 0 && <div className="wf-empty">Monde vide — en attente des premières données réelles.</div>}
         </div>
@@ -251,19 +337,63 @@ function Studio({ world, branchId }: { world: WorldSummary; branchId: string }) 
             ))}
           </ol>
         </section>
+        {lastEditPayload && state.mode === "live" && (
+          <section className="wf-impact" data-testid="wf-impact">
+            <h2>{lastEditPayload.impact?.rollback_to ? "Dernier retour arrière" : "Dernière retouche"}</h2>
+            <p className="wf-small">{lastEditPayload.reason}</p>
+            {lastEditPayload.impact?.fields && (
+              <dl className="wf-inspector">
+                <dt>Reconstruit</dt><dd>{label(REBUILD_LABEL, lastEditPayload.impact.rebuild)}</dd>
+                <dt>Inchangé</dt>
+                <dd data-testid="wf-impact-unchanged">
+                  {label(DOMAIN_LABEL, lastEditPayload.impact.unchanged)} <span className="wf-muted">(hash identiques)</span>
+                </dd>
+                {(lastEditPayload.impact.spatial?.children.length ?? 0) > 0 && (
+                  <><dt>Suivent</dt><dd>{lastEditPayload.impact.spatial!.children.join(", ")}</dd></>
+                )}
+                {(lastEditPayload.impact.spatial?.shadow_neighbours.length ?? 0) > 0 && (
+                  <><dt>Ombres</dt><dd>{lastEditPayload.impact.spatial!.shadow_neighbours.join(", ")}</dd></>
+                )}
+                <dt>Voisins</dt>
+                <dd>{lastEditPayload.impact.other_entities_unchanged ? "aucune autre entité modifiée" : "autres entités modifiées"}</dd>
+              </dl>
+            )}
+            {lastEditPayload.impact?.fields && lastEditPayload.revision_id === state.live?.revision_id && (
+              <button className="wf-button-sm" disabled={busy}
+                onClick={() => void restore(lastEditPayload.base_revision, "Retouche annulée")}>
+                Annuler cette retouche
+              </button>
+            )}
+          </section>
+        )}
         <section>
           <h2>Inspecteur</h2>
           {selectedEntity ? (
-            <dl className="wf-inspector">
+            <dl className="wf-inspector" data-testid="wf-inspector">
               <dt>ID</dt><dd>{selectedEntity.entity_id}</dd>
               <dt>Asset</dt><dd>{selectedEntity.asset_ref}</dd>
               <dt>Hash</dt><dd className="wf-mono">{displayed?.assets[selectedEntity.asset_ref]?.sha256.slice(0, 16)}…</dd>
               <dt>Position (m)</dt><dd>{selectedEntity.transform.position_m.join(", ")}</dd>
               <dt>Échelle</dt><dd>{selectedEntity.transform.scale.join(", ")}</dd>
               <dt>Parent</dt><dd>{selectedEntity.parent_id ?? "—"}</dd>
+              <EntityDetails entity={selectedEntity} />
               <dt>Source</dt><dd>Générateur procédural (fictif)</dd>
             </dl>
           ) : <p className="wf-muted wf-small">Cliquez un objet dans la scène ou l'arbre.</p>}
+          {selectedEntity && state.live && (
+            <EditPanel
+              key={selectedEntity.entity_id}
+              entity={selectedEntity}
+              blocked={state.mode === "history" ? "Revenez au direct pour retoucher."
+                : busy ? "Un run modifie ce monde : attendez sa fin." : null}
+              onSubmit={async (prompt, key) => {
+                const accepted = await wfApi.edit(world.world_id, branchId, state.live!.revision_id,
+                  selectedEntity.entity_id, prompt, key);
+                setRunId(accepted.run_id);
+                return accepted.intent.summary;
+              }}
+            />
+          )}
         </section>
         <section className="wf-events-section">
           <h2>Événements</h2>
@@ -283,7 +413,7 @@ function Studio({ world, branchId }: { world: WorldSummary; branchId: string }) 
       </aside>
 
       <footer className="wf-timeline" aria-label="Historique des révisions">
-        <ol>
+        <ol ref={timelineRef}>
           {timeline.map((r) => {
             const current = state.mode === "history" ? state.historyRevisionId === r.revision_id : r.is_work_head;
             return (
@@ -307,5 +437,94 @@ function Studio({ world, branchId }: { world: WorldSummary; branchId: string }) 
         )}
       </footer>
     </div>
+  );
+}
+
+function EntityDetails({ entity }: { entity: SceneEntity }) {
+  const components = entity.components as {
+    dimensions_m?: number[]; audio?: { label?: string; gain?: number };
+  };
+  const material = entity.overrides?.material as { base_color?: number[]; roughness?: number } | undefined;
+  const swatch = material?.base_color
+    ? `rgb(${material.base_color.slice(0, 3).map((c) => Math.round(Math.pow(c, 1 / 2.2) * 255)).join(",")})`
+    : null;
+  return (
+    <>
+      {components.dimensions_m && (<><dt>Dimensions (m)</dt><dd>{components.dimensions_m.join(" × ")}</dd></>)}
+      {swatch && (
+        <><dt>Teinte</dt><dd><span className="wf-swatch" style={{ background: swatch }} /> surcharge locale</dd></>
+      )}
+      {components.audio && (
+        <><dt>Son</dt><dd>{components.audio.label ?? "ambiance"} · gain {components.audio.gain}</dd></>
+      )}
+    </>
+  );
+}
+
+function EditPanel({ entity, blocked, onSubmit }: {
+  entity: SceneEntity;
+  blocked: string | null;
+  onSubmit: (prompt: string, idempotencyKey: string) => Promise<string>;
+}) {
+  const [prompt, setPrompt] = useState("");
+  const [key, setKey] = useState(() => crypto.randomUUID());
+  const [pending, setPending] = useState(false);
+  const [message, setMessage] = useState<string | null>(null);
+  const [error, setError] = useState<{ text: string; supported?: string[] } | null>(null);
+
+  function change(value: string) {
+    setPrompt(value);
+    setKey(crypto.randomUUID()); // one idempotency key per distinct intent
+    setError(null);
+  }
+
+  async function submit(event: React.FormEvent) {
+    event.preventDefault();
+    if (!prompt.trim() || pending || blocked) return;
+    setPending(true);
+    setMessage(null);
+    try {
+      const summary = await onSubmit(prompt.trim(), key);
+      setMessage(`Retouche planifiée : ${summary}`);
+      setPrompt("");
+      setKey(crypto.randomUUID());
+    } catch (e) {
+      if (e instanceof WFApiError) {
+        const supported = (e.details as { supported?: string[] } | undefined)?.supported;
+        setError({ text: e.message, supported });
+      } else {
+        setError({ text: String(e) });
+      }
+    } finally {
+      setPending(false);
+    }
+  }
+
+  return (
+    <form className="wf-edit" onSubmit={(e) => void submit(e)} aria-label="Retoucher l'objet sélectionné">
+      <label htmlFor="wf-edit-prompt">Retoucher {entityLabel(entity)}</label>
+      <textarea id="wf-edit-prompt" rows={2} maxLength={400} value={prompt}
+        placeholder="Ex. « enduit bleu », « ajoute un étage »" onChange={(e) => change(e.target.value)} />
+      <div className="wf-chips">
+        {suggestionsFor(entity).map((s) => (
+          <button type="button" key={s} className="wf-chip" onClick={() => change(s)}>{s}</button>
+        ))}
+      </div>
+      <button className="wf-button-sm" type="submit" disabled={!prompt.trim() || pending || Boolean(blocked)}>
+        {pending ? "Envoi…" : "Appliquer"}
+      </button>
+      <p className="wf-muted wf-small">
+        Interprétation locale par règles, sans IA : couleur, vieillissement, étages, sons.
+        Seul cet objet change.
+      </p>
+      {blocked && <p className="wf-muted wf-small">{blocked}</p>}
+      {message && <p className="wf-small" role="status">{message}</p>}
+      {error && (
+        <div className="wf-small wf-edit-error" role="alert">
+          {error.text}
+          {error.supported && <ul>{error.supported.map((s) => <li key={s}>{s}</li>)}</ul>}
+        </div>
+      )}
+    </form>
   );
 }

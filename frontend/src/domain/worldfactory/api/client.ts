@@ -69,6 +69,8 @@ export interface RevisionSummary {
   event_seq: number | null;
   entity_count: number;
   operation_count: number;
+  manifest_hash: string;
+  content_hash: string;
   is_work_head: boolean;
   is_stable: boolean;
   created_at: string | null;
@@ -94,6 +96,43 @@ export interface RunState {
   error: string | null;
   last_heartbeat_at: string | null;
   tasks: RunTask[];
+}
+
+export interface EditAccepted {
+  run_id: string;
+  base_revision: string;
+  entity_id: string;
+  intent: { summary: string; fields: string[] };
+}
+
+export interface RollbackResult {
+  revision_id: string;
+  ordinal: number;
+  target_revision: string;
+  content_hash: string;
+  target_content_hash: string;
+}
+
+export interface CatalogueItem {
+  asset_ref: string;
+  asset_id: string;
+  version: string;
+  category: string;
+  tags: string[];
+  status: string;
+  manifest_sha256: string;
+  asset: { sha256: string; size_bytes: number; media_type: string };
+  usage?: { worlds: number; instances: number };
+}
+
+const LOCAL_BUDGET = { mode: "LOCAL_ONLY", currency: "USD", maximum: "0" };
+
+function postJson(path: string, body: unknown, idempotencyKey: string): Promise<Response> {
+  return apiFetch(path, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "Idempotency-Key": idempotencyKey },
+    body: JSON.stringify(body),
+  });
 }
 
 export const wfApi = {
@@ -132,6 +171,30 @@ export const wfApi = {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ command }),
       }),
+    ),
+  edit: async (worldId: string, branchId: string, baseRevision: string, entityId: string,
+    prompt: string, idempotencyKey: string) =>
+    json<EditAccepted>(
+      await postJson(`${WF}/worlds/${worldId}/branches/${branchId}/edits`, {
+        base_revision: baseRevision, entity_id: entityId, prompt, scope: "instance",
+        budget: LOCAL_BUDGET,
+      }, idempotencyKey),
+    ),
+  rollback: async (worldId: string, branchId: string, baseRevision: string, targetRevision: string,
+    idempotencyKey: string) =>
+    json<RollbackResult>(
+      await postJson(`${WF}/worlds/${worldId}/branches/${branchId}/rollback`,
+        { base_revision: baseRevision, target_revision: targetRevision }, idempotencyKey),
+    ),
+  fork: async (worldId: string, branchId: string, revisionId: string, name: string,
+    idempotencyKey: string) =>
+    json<WorldSummary>(
+      await postJson(`${WF}/worlds/${worldId}/branches/${branchId}/fork`,
+        { revision_id: revisionId, name }, idempotencyKey),
+    ),
+  assets: async (query?: string) =>
+    json<{ items: CatalogueItem[]; next_cursor: string | null }>(
+      await apiFetch(`${WF}/assets?limit=200${query ? `&query=${encodeURIComponent(query)}` : ""}`),
     ),
   blob: async (sha256: string, signal?: AbortSignal): Promise<ArrayBuffer> => {
     const response = await apiFetch(`${WF}/blobs/${sha256}`, { signal });

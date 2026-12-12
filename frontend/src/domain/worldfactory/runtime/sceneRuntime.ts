@@ -4,7 +4,10 @@
 // - entities are keyed by stable entity_id; untouched objects keep their
 //   handles; the camera is never reset after the first framing;
 // - a failed load keeps the previous mesh and reports the error;
-// - renderedRevision trails the canonical revision while assets load.
+// - renderedRevision trails the canonical revision while assets load;
+// - overrides.material gives the entity its OWN material copies (the pooled
+//   template stays shared and untouched); audio components get a marker and,
+//   once the user enables sound (browser gesture), a positional source.
 
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
@@ -17,6 +20,26 @@ interface EntityNode {
   sha: string | null;
   parentId: string | null;
   json: string;
+  ownMaterials: THREE.Material[]; // override copies, disposed with the node
+}
+
+interface MaterialOverride {
+  base_color?: number[];
+  roughness?: number;
+}
+
+interface AudioComponent {
+  asset_ref: string;
+  gain?: number;
+  loop?: boolean;
+  radius_m?: number;
+  label?: string;
+}
+
+interface AudioSource {
+  marker: THREE.Object3D;
+  sound: THREE.PositionalAudio | null;
+  key: string;
 }
 
 export interface RuntimeCallbacks {
@@ -26,6 +49,9 @@ export interface RuntimeCallbacks {
 }
 
 const DEG = Math.PI / 180;
+// Shared (pooled) material of each cloned mesh, kept outside userData (which
+// three.js deep-copies as JSON on clone).
+const sharedMaterials = new WeakMap<THREE.Mesh, THREE.Material | THREE.Material[]>();
 const HIGHLIGHT = new THREE.Color("#e3a946");
 
 export class SceneRuntime {
@@ -47,11 +73,16 @@ export class SceneRuntime {
   // Render on demand only (camera moved, scene changed, highlight active):
   // an idle studio costs no GPU/CPU — essential on laptops and software GL.
   private dirty = true;
+  private audioRoot = new THREE.Group();
+  private audioSources = new Map<string, AudioSource>();
+  private listener: THREE.AudioListener | null = null;
+  private audioBuffers = new Map<string, Promise<AudioBuffer>>();
+  private lastSnapshot: Snapshot | null = null;
   renderedRevision: string | null = null;
 
   constructor(
     private host: HTMLElement,
-    fetchBlob: (sha: string, signal?: AbortSignal) => Promise<ArrayBuffer>,
+    private fetchBlob: (sha: string, signal?: AbortSignal) => Promise<ArrayBuffer>,
     private callbacks: RuntimeCallbacks = {},
     private reducedMotion = false,
   ) {
@@ -74,6 +105,8 @@ export class SceneRuntime {
     s.left = -70; s.right = 70; s.top = 70; s.bottom = -70; s.far = 400;
     this.scene.add(this.sun, this.sun.target);
     this.scene.add(this.root);
+    this.audioRoot.name = "audio-sources";
+    this.scene.add(this.audioRoot);
     this.addCalibration();
 
     this.camera.position.set(70, 55, 85);
@@ -197,7 +230,7 @@ export class SceneRuntime {
         const container = new THREE.Group();
         container.name = entity.entity_id;
         container.userData.entityId = entity.entity_id;
-        node = { container, mesh: null, sha: null, parentId: null, json: "" };
+        node = { container, mesh: null, sha: null, parentId: null, json: "", ownMaterials: [] };
         this.nodes.set(entity.entity_id, node);
       }
       const sha = shaFor(entity);
@@ -208,7 +241,9 @@ export class SceneRuntime {
         node.container.add(mesh);
         node.mesh = mesh;
         node.sha = sha;
+        node.ownMaterials = []; // fresh clone carries the shared materials
       }
+      this.applyMaterialOverride(node, entity.overrides?.material as MaterialOverride | undefined);
       const t = entity.transform;
       node.container.position.fromArray(t.position_m);
       node.container.rotation.set(t.rotation_deg[0] * DEG, t.rotation_deg[1] * DEG, t.rotation_deg[2] * DEG, "XYZ");
@@ -221,6 +256,8 @@ export class SceneRuntime {
       if (node.container.parent !== parent) parent.add(node.container);
     }
     this.setEnvironment(snapshot.environment);
+    this.lastSnapshot = snapshot;
+    this.syncAudio(snapshot);
     this.renderedRevision = snapshot.revision_id;
     this.dirty = true;
     if (!this.framed && wanted.size > 0) this.frameAll();
@@ -236,7 +273,152 @@ export class SceneRuntime {
     }
     if (node.mesh) node.container.remove(node.mesh);
     if (node.sha) this.pool.release(node.sha);
+    for (const material of node.ownMaterials) material.dispose();
     this.nodes.delete(id);
+  }
+
+  /** Per-entity material copies; restoring shared materials when removed. */
+  private applyMaterialOverride(node: EntityNode, override: MaterialOverride | undefined) {
+    if (!node.mesh) return;
+    for (const material of node.ownMaterials) material.dispose();
+    node.ownMaterials = [];
+    node.mesh.traverse((object) => {
+      const mesh = object as THREE.Mesh;
+      if (!mesh.isMesh) return;
+      if (!sharedMaterials.has(mesh)) sharedMaterials.set(mesh, mesh.material);
+      const shared = sharedMaterials.get(mesh)!;
+      if (!override) {
+        mesh.material = shared;
+        return;
+      }
+      const base = Array.isArray(shared) ? shared[0] : shared;
+      const own = (base as THREE.MeshStandardMaterial).clone();
+      if (override.base_color) own.color.setRGB(override.base_color[0], override.base_color[1], override.base_color[2]);
+      if (typeof override.roughness === "number") own.roughness = override.roughness;
+      mesh.material = own;
+      node.ownMaterials.push(own);
+    });
+  }
+
+  // ------------------------------------------------------------------ audio
+
+  /** Markers for every sound source; positional audio only when enabled. */
+  private syncAudio(snapshot: Snapshot) {
+    const wanted = new Map<string, AudioComponent>();
+    for (const entity of snapshot.entities) {
+      const audio = (entity.components as { audio?: AudioComponent }).audio;
+      if (audio?.asset_ref && snapshot.assets[audio.asset_ref]) wanted.set(entity.entity_id, audio);
+    }
+    for (const [id, source] of [...this.audioSources]) {
+      if (!wanted.has(id)) this.removeAudio(id, source);
+    }
+    this.root.updateMatrixWorld(true);
+    for (const [id, audio] of wanted) {
+      const sha = snapshot.assets[audio.asset_ref].sha256;
+      const key = `${sha}|${audio.gain ?? 1}|${audio.radius_m ?? 20}|${audio.loop !== false}`;
+      let source = this.audioSources.get(id);
+      if (source && source.key !== key) {
+        this.removeAudio(id, source);
+        source = undefined;
+      }
+      if (!source) {
+        const marker = new THREE.Group();
+        marker.name = `audio-${id}`;
+        const ball = new THREE.Mesh(
+          new THREE.SphereGeometry(1.4, 20, 14),
+          new THREE.MeshStandardMaterial({ color: "#78c9b5", emissive: "#2c7a68", roughness: 0.4 }),
+        );
+        const ring = new THREE.Mesh(
+          new THREE.TorusGeometry(2.6, 0.16, 8, 40),
+          new THREE.MeshBasicMaterial({ color: "#78c9b5" }),
+        );
+        ring.rotation.x = Math.PI / 2;
+        marker.add(ball, ring);
+        marker.userData.entityId = id;
+        this.audioRoot.add(marker);
+        source = { marker, sound: null, key };
+        this.audioSources.set(id, source);
+        if (this.listener) void this.attachSound(source, sha, audio);
+      }
+      const node = this.nodes.get(id);
+      if (node) {
+        const box = new THREE.Box3().setFromObject(node.container);
+        if (!box.isEmpty()) {
+          const center = box.getCenter(new THREE.Vector3());
+          source.marker.position.set(center.x, box.max.y + 2.5, center.z);
+        }
+      }
+    }
+  }
+
+  private async attachSound(source: AudioSource, sha: string, audio: AudioComponent) {
+    const listener = this.listener;
+    if (!listener) return;
+    let buffer = this.audioBuffers.get(sha);
+    if (!buffer) {
+      buffer = this.fetchBlob(sha).then((data) => listener.context.decodeAudioData(data));
+      this.audioBuffers.set(sha, buffer);
+    }
+    try {
+      const decoded = await buffer;
+      if (!this.listener || this.audioSources.get(source.marker.userData.entityId as string) !== source) return;
+      const sound = new THREE.PositionalAudio(this.listener);
+      sound.setBuffer(decoded);
+      sound.setLoop(audio.loop !== false);
+      sound.setVolume(audio.gain ?? 1);
+      sound.setRefDistance(Math.max(1, (audio.radius_m ?? 20) / 5));
+      sound.setMaxDistance(audio.radius_m ?? 20);
+      source.marker.add(sound);
+      source.sound = sound;
+      sound.play();
+    } catch (error) {
+      this.audioBuffers.delete(sha);
+      this.callbacks.onError?.(`Son ${sha.slice(0, 10)} illisible : ${String(error)}`);
+    }
+  }
+
+  private removeAudio(id: string, source: AudioSource) {
+    if (source.sound) {
+      if (source.sound.isPlaying) source.sound.stop();
+      source.sound.disconnect();
+    }
+    source.marker.removeFromParent();
+    source.marker.traverse((object) => {
+      const mesh = object as THREE.Mesh;
+      if (mesh.isMesh) {
+        mesh.geometry.dispose();
+        (mesh.material as THREE.Material).dispose();
+      }
+    });
+    this.audioSources.delete(id);
+  }
+
+  /** Must be called from a user gesture (browser autoplay policy). */
+  setAudioEnabled(enabled: boolean) {
+    if (enabled && !this.listener) {
+      this.listener = new THREE.AudioListener();
+      this.camera.add(this.listener);
+      void this.listener.context.resume();
+      for (const [id, source] of [...this.audioSources]) this.removeAudio(id, source);
+      if (this.lastSnapshot) this.syncAudio(this.lastSnapshot);
+    } else if (!enabled && this.listener) {
+      for (const source of this.audioSources.values()) {
+        if (source.sound) {
+          if (source.sound.isPlaying) source.sound.stop();
+          source.sound.disconnect();
+          source.sound.removeFromParent();
+          source.sound = null;
+        }
+      }
+      this.camera.remove(this.listener);
+      void this.listener.context.suspend();
+      this.listener = null;
+    }
+    this.dirty = true;
+  }
+
+  audioSourceCount(): number {
+    return this.audioSources.size;
   }
 
   private frameAll() {
@@ -319,6 +501,7 @@ export class SceneRuntime {
       drawCalls: info.render.calls,
       triangles: info.render.triangles,
       geometries: info.memory.geometries,
+      audioSources: this.audioSources.size,
       ...this.pool.stats(),
     };
   }
@@ -335,6 +518,8 @@ export class SceneRuntime {
     this.renderer.domElement.removeEventListener("pointerup", this.onPointerUp);
     this.renderer.domElement.removeEventListener("pointerdown", this.onPointerDown);
     this.controls.removeEventListener("change", this.invalidate);
+    this.setAudioEnabled(false);
+    for (const [id, source] of [...this.audioSources]) this.removeAudio(id, source);
     for (const [id, node] of [...this.nodes]) this.removeNode(id, node);
     this.pool.disposeAll();
     this.controls.dispose();

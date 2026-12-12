@@ -210,3 +210,20 @@ def parse_glb(data: bytes) -> dict:
         if "uri" in image:
             raise ValueError("external image URIs are not allowed")
     return document
+
+
+def glb_bounds(data: bytes) -> list[list[float]]:
+    """Local AABB [[min], [max]] from the POSITION accessors' min/max (mesh nodes
+    without transforms, as written by encode_glb)."""
+    document = parse_glb(data)
+    lo, hi = [float("inf")] * 3, [float("-inf")] * 3
+    for mesh in document.get("meshes", []):
+        for primitive in mesh["primitives"]:
+            accessor = document["accessors"][primitive["attributes"]["POSITION"]]
+            if "min" not in accessor or "max" not in accessor:
+                raise ValueError("POSITION accessor without min/max")
+            lo = [min(a, b) for a, b in zip(lo, accessor["min"])]
+            hi = [max(a, b) for a, b in zip(hi, accessor["max"])]
+    if lo[0] == float("inf"):
+        raise ValueError("GLB without geometry")
+    return [[round(v, 4) for v in lo], [round(v, 4) for v in hi]]

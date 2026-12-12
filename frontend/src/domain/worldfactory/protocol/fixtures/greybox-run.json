@@ -1,9 +1,9 @@
 {
  "root": {
   "schema_version": 1,
-  "world_id": "344f7f50-5e95-4568-9edd-74f7e2727685",
-  "branch_id": "71c98198-355c-43f1-ae12-63e3f18826af",
-  "revision_id": "1e60c364-fb40-446f-ad5b-d0b009a821ca",
+  "world_id": "c2d6a6e1-cbe1-4455-9003-f5634eb56178",
+  "branch_id": "fdd2a1a1-4140-4403-bcff-8463165ab908",
+  "revision_id": "8b4d1300-0f69-4d78-824d-ff18daab727b",
   "stable_revision_id": null,
   "event_watermark": 2,
   "entities": [],
@@ -21,14 +21,14 @@
  "events": [
   {
    "schema_version": 1,
-   "event_id": "c3720ca8-9a6d-4304-abac-5da60b4cd749",
-   "world_id": "344f7f50-5e95-4568-9edd-74f7e2727685",
-   "branch_id": "71c98198-355c-43f1-ae12-63e3f18826af",
+   "event_id": "cd23e99f-68a0-401f-b97b-f9eb984e07c2",
+   "world_id": "c2d6a6e1-cbe1-4455-9003-f5634eb56178",
+   "branch_id": "fdd2a1a1-4140-4403-bcff-8463165ab908",
    "sequence": 3,
-   "occurred_at": "2026-12-12T12:53:14.924521Z",
+   "occurred_at": "2026-12-12T14:51:24.424385Z",
    "type": "task.started",
-   "run_id": "0703a6d1-6dca-4130-90cc-22ded9d26f6f",
-   "task_id": "2867d977-6375-4756-887d-541a6065c414",
+   "run_id": "19936783-3c71-4294-81c5-a79a2708b167",
+   "task_id": "e823c402-1908-4a51-833d-585ce58a22aa",
    "payload": {
     "title": "Terrain et rue",
     "handler": "greybox.terrain",
@@ -37,17 +37,17 @@
   },
   {
    "schema_version": 1,
-   "event_id": "32d2cc92-9355-4332-ad7a-01fc8236a819",
-   "world_id": "344f7f50-5e95-4568-9edd-74f7e2727685",
-   "branch_id": "71c98198-355c-43f1-ae12-63e3f18826af",
+   "event_id": "af50de26-effd-4f6c-99fb-68c8af6c4755",
+   "world_id": "c2d6a6e1-cbe1-4455-9003-f5634eb56178",
+   "branch_id": "fdd2a1a1-4140-4403-bcff-8463165ab908",
    "sequence": 4,
-   "occurred_at": "2026-12-12T12:53:14.977459Z",
+   "occurred_at": "2026-12-12T14:51:24.476305Z",
    "type": "revision.committed",
-   "run_id": "0703a6d1-6dca-4130-90cc-22ded9d26f6f",
-   "task_id": "2867d977-6375-4756-887d-541a6065c414",
+   "run_id": "19936783-3c71-4294-81c5-a79a2708b167",
+   "task_id": "e823c402-1908-4a51-833d-585ce58a22aa",
    "payload": {
-    "base_revision": "1e60c364-fb40-446f-ad5b-d0b009a821ca",
-    "revision_id": "82f8bf18-337c-4c44-9aca-cf4802280364",
+    "base_revision": "8b4d1300-0f69-4d78-824d-ff18daab727b",
+    "revision_id": "4ef1ec46-e5c0-41bb-8f24-3ced480089d4",
     "stable_revision_id": null,
     "operations": [
      {
@@ -176,17 +176,17 @@
   },
   {
    "schema_version": 1,
-   "event_id": "02ad052b-c864-4427-b97a-cf6fd3351ab5",
-   "world_id": "344f7f50-5e95-4568-9edd-74f7e2727685",
-   "branch_id": "71c98198-355c-43f1-ae12-63e3f18826af",
+   "event_id": "b7647df6-8caf-4383-911f-624920992a07",
+   "world_id": "c2d6a6e1-cbe1-4455-9003-f5634eb56178",
+   "branch_id": "fdd2a1a1-4140-4403-bcff-8463165ab908",
    "sequence": 5,
-   "occurred_at": "2026-12-12T12:53:14.981977Z",
+   "occurred_at": "2026-12-12T14:51:24.478557Z",
    "type": "task.completed",
-   "run_id": "0703a6d1-6dca-4130-90cc-22ded9d26f6f",
-   "task_id": "2867d977-6375-4756-887d-541a6065c414",
+   "run_id": "19936783-3c71-4294-81c5-a79a2708b167",
+   "task_id": "e823c402-1908-4a51-833d-585ce58a22aa",
    "payload": {
     "title": "Terrain et rue",
-    "revision_id": "82f8bf18-337c-4c44-9aca-cf4802280364",
+    "revision_id": "4ef1ec46-e5c0-41bb-8f24-3ced480089d4",
     "result": {
      "generator": "terralyo.greybox@1.0.0",
      "seed": 42,
@@ -204,22 +204,29 @@
        "media_type": "model/gltf-binary"
       }
      ],
-     "triangles": 48,
-     "duration_ms": 28.0,
+     "catalogue": {
+      "reused": [],
+      "created": [
+       "terrain-flat@1.0.0",
+       "road-straight@1.0.0"
+      ],
+      "instances": 2
+     },
+     "duration_ms": 39.1,
      "external_cost": "0"
     }
    }
   },
   {
    "schema_version": 1,
-   "event_id": "f3391156-dc1b-480c-8de1-c1cb8d0b014f",
-   "world_id": "344f7f50-5e95-4568-9edd-74f7e2727685",
-   "branch_id": "71c98198-355c-43f1-ae12-63e3f18826af",
+   "event_id": "2dc346cc-f30e-4d37-bd3e-32a3b1360b3a",
+   "world_id": "c2d6a6e1-cbe1-4455-9003-f5634eb56178",
+   "branch_id": "fdd2a1a1-4140-4403-bcff-8463165ab908",
    "sequence": 6,
-   "occurred_at": "2026-12-12T12:53:15.018346Z",
+   "occurred_at": "2026-12-12T14:51:24.498853Z",
    "type": "task.started",
-   "run_id": "0703a6d1-6dca-4130-90cc-22ded9d26f6f",
-   "task_id": "079f4da7-a965-4e53-a938-7b448714c7c1",
+   "run_id": "19936783-3c71-4294-81c5-a79a2708b167",
+   "task_id": "942fac7c-99e4-49a9-a8c1-256c7ada485e",
    "payload": {
     "title": "Volumes des bâtiments",
     "handler": "greybox.volumes",
@@ -228,17 +235,17 @@
   },
   {
    "schema_version": 1,
-   "event_id": "1a643d09-3378-4024-b626-9d28bb77fb7b",
-   "world_id": "344f7f50-5e95-4568-9edd-74f7e2727685",
-   "branch_id": "71c98198-355c-43f1-ae12-63e3f18826af",
+   "event_id": "67a50dcb-8fb6-4709-acc7-b920296244bd",
+   "world_id": "c2d6a6e1-cbe1-4455-9003-f5634eb56178",
+   "branch_id": "fdd2a1a1-4140-4403-bcff-8463165ab908",
    "sequence": 7,
-   "occurred_at": "2026-12-12T12:53:15.045243Z",
+   "occurred_at": "2026-12-12T14:51:24.534725Z",
    "type": "revision.committed",
-   "run_id": "0703a6d1-6dca-4130-90cc-22ded9d26f6f",
-   "task_id": "079f4da7-a965-4e53-a938-7b448714c7c1",
+   "run_id": "19936783-3c71-4294-81c5-a79a2708b167",
+   "task_id": "942fac7c-99e4-49a9-a8c1-256c7ada485e",
    "payload": {
-    "base_revision": "82f8bf18-337c-4c44-9aca-cf4802280364",
-    "revision_id": "8593a61f-34ef-45fb-81e2-bc1405e7808a",
+    "base_revision": "4ef1ec46-e5c0-41bb-8f24-3ced480089d4",
+    "revision_id": "bbfd9018-e70c-4154-acb6-ac7ac0f82fe2",
     "stable_revision_id": null,
     "operations": [
      {
@@ -461,17 +468,17 @@
   },
   {
    "schema_version": 1,
-   "event_id": "2d76d9ed-68bb-4705-b04d-870a6b84ee02",
-   "world_id": "344f7f50-5e95-4568-9edd-74f7e2727685",
-   "branch_id": "71c98198-355c-43f1-ae12-63e3f18826af",
+   "event_id": "ad8ffb57-0f32-49ea-951c-97a23edcc6a2",
+   "world_id": "c2d6a6e1-cbe1-4455-9003-f5634eb56178",
+   "branch_id": "fdd2a1a1-4140-4403-bcff-8463165ab908",
    "sequence": 8,
-   "occurred_at": "2026-12-12T12:53:15.051516Z",
+   "occurred_at": "2026-12-12T14:51:24.537452Z",
    "type": "task.completed",
-   "run_id": "0703a6d1-6dca-4130-90cc-22ded9d26f6f",
-   "task_id": "079f4da7-a965-4e53-a938-7b448714c7c1",
+   "run_id": "19936783-3c71-4294-81c5-a79a2708b167",
+   "task_id": "942fac7c-99e4-49a9-a8c1-256c7ada485e",
    "payload": {
     "title": "Volumes des bâtiments",
-    "revision_id": "8593a61f-34ef-45fb-81e2-bc1405e7808a",
+    "revision_id": "bbfd9018-e70c-4154-acb6-ac7ac0f82fe2",
     "result": {
      "generator": "terralyo.greybox@1.0.0",
      "seed": 42,
@@ -483,22 +490,28 @@
        "media_type": "model/gltf-binary"
       }
      ],
-     "triangles": 12,
-     "duration_ms": 11.8,
+     "catalogue": {
+      "reused": [],
+      "created": [
+       "building-volume@1.0.0"
+      ],
+      "instances": 5
+     },
+     "duration_ms": 22.1,
      "external_cost": "0"
     }
    }
   },
   {
    "schema_version": 1,
-   "event_id": "4070900f-2a22-4b80-9010-e9d7446ff1ae",
-   "world_id": "344f7f50-5e95-4568-9edd-74f7e2727685",
-   "branch_id": "71c98198-355c-43f1-ae12-63e3f18826af",
+   "event_id": "55dfe8e4-a4a6-4304-8c4f-032ae0d97a2d",
+   "world_id": "c2d6a6e1-cbe1-4455-9003-f5634eb56178",
+   "branch_id": "fdd2a1a1-4140-4403-bcff-8463165ab908",
    "sequence": 9,
-   "occurred_at": "2026-12-12T12:53:15.080356Z",
+   "occurred_at": "2026-12-12T14:51:24.561744Z",
    "type": "task.started",
-   "run_id": "0703a6d1-6dca-4130-90cc-22ded9d26f6f",
-   "task_id": "f28b4331-a82d-4d6c-9759-04edb8ffafee",
+   "run_id": "19936783-3c71-4294-81c5-a79a2708b167",
+   "task_id": "35da0245-ef58-4afb-ad57-a36955da3511",
    "payload": {
     "title": "Toitures",
     "handler": "greybox.roofs",
@@ -507,17 +520,17 @@
   },
   {
    "schema_version": 1,
-   "event_id": "c10f18fb-d495-4868-a719-3b72bcdb20f8",
-   "world_id": "344f7f50-5e95-4568-9edd-74f7e2727685",
-   "branch_id": "71c98198-355c-43f1-ae12-63e3f18826af",
+   "event_id": "c84cc189-4c65-427b-83a1-e4ace924aa00",
+   "world_id": "c2d6a6e1-cbe1-4455-9003-f5634eb56178",
+   "branch_id": "fdd2a1a1-4140-4403-bcff-8463165ab908",
    "sequence": 10,
-   "occurred_at": "2026-12-12T12:53:15.109540Z",
+   "occurred_at": "2026-12-12T14:51:24.599981Z",
    "type": "revision.committed",
-   "run_id": "0703a6d1-6dca-4130-90cc-22ded9d26f6f",
-   "task_id": "f28b4331-a82d-4d6c-9759-04edb8ffafee",
+   "run_id": "19936783-3c71-4294-81c5-a79a2708b167",
+   "task_id": "35da0245-ef58-4afb-ad57-a36955da3511",
    "payload": {
-    "base_revision": "8593a61f-34ef-45fb-81e2-bc1405e7808a",
-    "revision_id": "6c21df45-98c4-4af3-b62e-65a1d767d799",
+    "base_revision": "bbfd9018-e70c-4154-acb6-ac7ac0f82fe2",
+    "revision_id": "d1a1412e-3488-42da-a34a-f80d919398b3",
     "stable_revision_id": null,
     "operations": [
      {
@@ -735,17 +748,17 @@
   },
   {
    "schema_version": 1,
-   "event_id": "7223abff-0135-4b79-93d4-8ad6af4cfd11",
-   "world_id": "344f7f50-5e95-4568-9edd-74f7e2727685",
-   "branch_id": "71c98198-355c-43f1-ae12-63e3f18826af",
+   "event_id": "377f36d9-6694-470c-b2cd-e4b4e8939a67",
+   "world_id": "c2d6a6e1-cbe1-4455-9003-f5634eb56178",
+   "branch_id": "fdd2a1a1-4140-4403-bcff-8463165ab908",
    "sequence": 11,
-   "occurred_at": "2026-12-12T12:53:15.113832Z",
+   "occurred_at": "2026-12-12T14:51:24.602876Z",
    "type": "task.completed",
-   "run_id": "0703a6d1-6dca-4130-90cc-22ded9d26f6f",
-   "task_id": "f28b4331-a82d-4d6c-9759-04edb8ffafee",
+   "run_id": "19936783-3c71-4294-81c5-a79a2708b167",
+   "task_id": "35da0245-ef58-4afb-ad57-a36955da3511",
    "payload": {
     "title": "Toitures",
-    "revision_id": "6c21df45-98c4-4af3-b62e-65a1d767d799",
+    "revision_id": "d1a1412e-3488-42da-a34a-f80d919398b3",
     "result": {
      "generator": "terralyo.greybox@1.0.0",
      "seed": 42,
@@ -757,22 +770,28 @@
        "media_type": "model/gltf-binary"
       }
      ],
-     "triangles": 6,
-     "duration_ms": 11.4,
+     "catalogue": {
+      "reused": [],
+      "created": [
+       "roof-gable@1.0.0"
+      ],
+      "instances": 5
+     },
+     "duration_ms": 25.7,
      "external_cost": "0"
     }
    }
   },
   {
    "schema_version": 1,
-   "event_id": "6f126acc-2f84-4405-8ea7-cca6853cb9f2",
-   "world_id": "344f7f50-5e95-4568-9edd-74f7e2727685",
-   "branch_id": "71c98198-355c-43f1-ae12-63e3f18826af",
+   "event_id": "3b470c4f-7301-421c-8b03-7b9c5f27b746",
+   "world_id": "c2d6a6e1-cbe1-4455-9003-f5634eb56178",
+   "branch_id": "fdd2a1a1-4140-4403-bcff-8463165ab908",
    "sequence": 12,
-   "occurred_at": "2026-12-12T12:53:15.152210Z",
+   "occurred_at": "2026-12-12T14:51:24.627982Z",
    "type": "task.started",
-   "run_id": "0703a6d1-6dca-4130-90cc-22ded9d26f6f",
-   "task_id": "bc22020d-ffff-4705-a47b-9232573c31c8",
+   "run_id": "19936783-3c71-4294-81c5-a79a2708b167",
+   "task_id": "4e9e00ff-4828-4bd1-8e67-b576b0abc439",
    "payload": {
     "title": "Variante d'enduit",
     "handler": "greybox.facade_variant",
@@ -781,17 +800,17 @@
   },
   {
    "schema_version": 1,
-   "event_id": "651cb418-0c3a-4d6e-a150-0dd13910eb81",
-   "world_id": "344f7f50-5e95-4568-9edd-74f7e2727685",
-   "branch_id": "71c98198-355c-43f1-ae12-63e3f18826af",
+   "event_id": "7cfa24c4-1752-459f-9a02-35ba9e940fc8",
+   "world_id": "c2d6a6e1-cbe1-4455-9003-f5634eb56178",
+   "branch_id": "fdd2a1a1-4140-4403-bcff-8463165ab908",
    "sequence": 13,
-   "occurred_at": "2026-12-12T12:53:15.185689Z",
+   "occurred_at": "2026-12-12T14:51:24.661863Z",
    "type": "revision.committed",
-   "run_id": "0703a6d1-6dca-4130-90cc-22ded9d26f6f",
-   "task_id": "bc22020d-ffff-4705-a47b-9232573c31c8",
+   "run_id": "19936783-3c71-4294-81c5-a79a2708b167",
+   "task_id": "4e9e00ff-4828-4bd1-8e67-b576b0abc439",
    "payload": {
-    "base_revision": "6c21df45-98c4-4af3-b62e-65a1d767d799",
-    "revision_id": "5a1ae0ac-be62-42bf-be2b-4dce9a445ff9",
+    "base_revision": "d1a1412e-3488-42da-a34a-f80d919398b3",
+    "revision_id": "4dd50c45-a51e-413f-970a-2763e19d2e7e",
     "stable_revision_id": null,
     "operations": [
      {
@@ -866,17 +885,17 @@
   },
   {
    "schema_version": 1,
-   "event_id": "35a767f5-ee31-4311-a06b-a83d26c6518e",
-   "world_id": "344f7f50-5e95-4568-9edd-74f7e2727685",
-   "branch_id": "71c98198-355c-43f1-ae12-63e3f18826af",
+   "event_id": "2d1ae3d7-e856-4595-8764-cbf05e76f0a3",
+   "world_id": "c2d6a6e1-cbe1-4455-9003-f5634eb56178",
+   "branch_id": "fdd2a1a1-4140-4403-bcff-8463165ab908",
    "sequence": 14,
-   "occurred_at": "2026-12-12T12:53:15.188288Z",
+   "occurred_at": "2026-12-12T14:51:24.663865Z",
    "type": "task.completed",
-   "run_id": "0703a6d1-6dca-4130-90cc-22ded9d26f6f",
-   "task_id": "bc22020d-ffff-4705-a47b-9232573c31c8",
+   "run_id": "19936783-3c71-4294-81c5-a79a2708b167",
+   "task_id": "4e9e00ff-4828-4bd1-8e67-b576b0abc439",
    "payload": {
     "title": "Variante d'enduit",
-    "revision_id": "5a1ae0ac-be62-42bf-be2b-4dce9a445ff9",
+    "revision_id": "4dd50c45-a51e-413f-970a-2763e19d2e7e",
     "result": {
      "generator": "terralyo.greybox@1.0.0",
      "seed": 42,
@@ -888,25 +907,31 @@
        "media_type": "model/gltf-binary"
       }
      ],
-     "triangles": 12,
-     "duration_ms": 12.7,
+     "catalogue": {
+      "reused": [],
+      "created": [
+       "building-volume-ochre@1.0.0"
+      ],
+      "instances": 1
+     },
+     "duration_ms": 22.1,
      "external_cost": "0"
     }
    }
   },
   {
    "schema_version": 1,
-   "event_id": "86adfc48-c2e9-48e2-849e-6936cc8e68ce",
-   "world_id": "344f7f50-5e95-4568-9edd-74f7e2727685",
-   "branch_id": "71c98198-355c-43f1-ae12-63e3f18826af",
+   "event_id": "3b359edb-c7bf-4823-bb64-7eae01ea6f04",
+   "world_id": "c2d6a6e1-cbe1-4455-9003-f5634eb56178",
+   "branch_id": "fdd2a1a1-4140-4403-bcff-8463165ab908",
    "sequence": 15,
-   "occurred_at": "2026-12-12T12:53:15.210463Z",
+   "occurred_at": "2026-12-12T14:51:24.679485Z",
    "type": "run.completed",
-   "run_id": "0703a6d1-6dca-4130-90cc-22ded9d26f6f",
+   "run_id": "19936783-3c71-4294-81c5-a79a2708b167",
    "task_id": null,
    "payload": {
     "status": "succeeded",
-    "work_head": "5a1ae0ac-be62-42bf-be2b-4dce9a445ff9",
+    "work_head": "4dd50c45-a51e-413f-970a-2763e19d2e7e",
     "stable_head": null,
     "accepted_weight": 8,
     "total_weight": 8,
@@ -921,9 +946,9 @@
  ],
  "final": {
   "schema_version": 1,
-  "world_id": "344f7f50-5e95-4568-9edd-74f7e2727685",
-  "branch_id": "71c98198-355c-43f1-ae12-63e3f18826af",
-  "revision_id": "5a1ae0ac-be62-42bf-be2b-4dce9a445ff9",
+  "world_id": "c2d6a6e1-cbe1-4455-9003-f5634eb56178",
+  "branch_id": "fdd2a1a1-4140-4403-bcff-8463165ab908",
+  "revision_id": "4dd50c45-a51e-413f-970a-2763e19d2e7e",
   "stable_revision_id": null,
   "event_watermark": 15,
   "entities": [

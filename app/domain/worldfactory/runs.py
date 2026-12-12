@@ -55,6 +55,9 @@ class TaskOutcome:
     playable: bool = False
     impact: dict | None = None
     result: dict | None = None
+    # Edits commit against the revision they were computed from (CAS): a
+    # concurrent change fails with stale_base instead of being overwritten.
+    base_revision: str | None = None
 
 
 @dataclass(frozen=True)
@@ -234,7 +237,8 @@ async def complete_task(factory: async_sessionmaker[AsyncSession], ctx: TaskCont
         revision_id = None
         if outcome.operations:
             revision, _ = await journal.commit_revision(
-                db, branch, base_revision=branch.work_head, operations=outcome.operations,
+                db, branch, base_revision=outcome.base_revision or branch.work_head,
+                operations=outcome.operations,
                 reason=outcome.reason or task.title, playable=outcome.playable,
                 run_id=ctx.run_id, task_id=ctx.task_id, impact=outcome.impact)
             revision_id = revision.id

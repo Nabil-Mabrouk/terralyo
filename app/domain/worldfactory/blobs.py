@@ -27,6 +27,7 @@ ALLOWED_MEDIA_TYPES = {
     "image/jpeg",
     "image/ktx2",
     "audio/ogg",
+    "audio/wav",
     "audio/mpeg",
     "application/json",
 }

@@ -1,41 +1,12 @@
-import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
-import fs from "node:fs";
-import path from "node:path";
-import { NetCut } from "./netcut";
+import { expect, test } from "@playwright/test";
+import { API, apiToken, evidenceDir, login, net, PASSWORD, useProxy, workHead } from "./support";
 
 // M1 acceptance (AT-01, AT-03, AT-04, part of AT-15) on a real browser,
 // real API/SSE, real worker and real GLB blobs. Screenshots are evidence:
 // docs/world-factory/development/evidence/M1/.
 
-const API = process.env.E2E_API_URL ?? "http://localhost:8000";
-// The browser reaches the API through this proxy (Vite: VITE_API_URL=http://localhost:8010).
-const net = new NetCut(Number(process.env.E2E_PROXY_PORT ?? 8010), Number(new URL(API).port || 80));
-test.beforeAll(async () => net.start());
-test.afterAll(async () => net.stop());
-const EMAIL = process.env.E2E_ADMIN_EMAIL ?? "admin@terralyo-e2e.dev";
-const PASSWORD = process.env.E2E_ADMIN_PASSWORD ?? "";
-const EVIDENCE = path.resolve(path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1")), "../../docs/world-factory/development/evidence/M1");
-fs.mkdirSync(EVIDENCE, { recursive: true });
-
-async function apiToken(request: APIRequestContext): Promise<string> {
-  const response = await request.post(`${API}/api/auth/login`, { data: { email: EMAIL, password: PASSWORD } });
-  expect(response.ok()).toBeTruthy();
-  return ((await response.json()) as { access_token: string }).access_token;
-}
-
-async function login(page: Page) {
-  await page.goto("/login");
-  await page.locator('input[type="email"]').fill(EMAIL);
-  await page.locator('input[type="password"]').fill(PASSWORD);
-  await page.locator("form button").click();
-  await page.waitForURL((url) => !url.pathname.startsWith("/login"));
-}
-
-async function workHead(request: APIRequestContext, token: string, worldId: string) {
-  const world = await (await request.get(`${API}/api/wf/v1/worlds/${worldId}`, {
-    headers: { Authorization: `Bearer ${token}` } })).json();
-  return world.branch as { branch_id: string; work_head: string; active_run_id: string | null };
-}
+useProxy();
+const EVIDENCE = evidenceDir("M1");
 
 test("live build: create, watch real revisions, replay history, back to live", async ({ page, request }) => {
   expect(PASSWORD, "E2E_ADMIN_PASSWORD must be set").not.toBe("");
@@ -77,8 +48,8 @@ test("live build: create, watch real revisions, replay history, back to live", a
 
   // Selection by clicking the tree shows the inspector with the stable ID.
   await page.locator(".wf-tree button", { hasText: "Bâtiment 003" }).click();
-  await expect(page.locator(".wf-inspector")).toContainText("building-003");
-  await expect(page.locator(".wf-inspector")).toContainText("building-volume-ochre@1.0.0");
+  await expect(page.getByTestId("wf-inspector")).toContainText("building-003");
+  await expect(page.getByTestId("wf-inspector")).toContainText("building-volume-ochre@1.0.0");
 });
 
 test("reconnection: offline while the run progresses, resume without gap or resync", async ({ page, request }) => {

@@ -17,4 +17,6 @@ cd e2e && npm ci && npx playwright install chromium && npx playwright test
 ```
 Le front parle à `:8010`, un proxy TCP ouvert par les tests (`tests/netcut.ts`) qui relaie vers `:8000` et peut couper les connexions pour le test de reconnexion (`setOffline` ne coupe pas un flux SSE déjà ouvert).
 
-Les captures sont écrites dans `docs/world-factory/development/evidence/M1/`.
+Les captures sont écrites dans `docs/world-factory/development/evidence/M1/` et `…/M2/`.
+
+Chaque passe crée environ quatre mondes ; le quota est de 50 par tenant (`WF_MAX_WORLDS_PER_TENANT`). Recréer la base jetable quand il approche : `docker exec terralyo-wf-testdb dropdb -U wf wf_e2e && docker exec terralyo-wf-testdb createdb -U wf wf_e2e`, puis relancer `prepare_db.py`.

@@ -2,13 +2,14 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import SEO from "../../../components/seo/SEO";
 import { useAuth } from "../../../context/AuthContext";
-import { WFApiError, wfApi, type WorldSummary } from "../api/client";
+import { WFApiError, wfApi, type CatalogueItem, type WorldSummary } from "../api/client";
 import "./studio.css";
 
 export default function WorldsPage() {
   const { user, loading } = useAuth();
   const navigate = useNavigate();
   const [worlds, setWorlds] = useState<WorldSummary[] | null>(null);
+  const [assets, setAssets] = useState<CatalogueItem[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [prompt, setPrompt] = useState("");
   const [busy, setBusy] = useState(false);
@@ -21,6 +22,7 @@ export default function WorldsPage() {
       .listWorlds()
       .then((r) => setWorlds(r.items))
       .catch((e: unknown) => setError(e instanceof WFApiError ? e.message : String(e)));
+    wfApi.assets().then((r) => setAssets(r.items)).catch(() => setAssets([]));
   }, [user]);
 
   async function submit(event: FormEvent) {
@@ -67,9 +69,9 @@ export default function WorldsPage() {
         />
         <div className="wf-create-row">
           <span className="wf-muted">
-            Budget IA : 0 USD — modèles locaux uniquement. Démonstration M1 : le monde est un bloc
-            procédural (terrain, rue, 5 bâtiments) ; le prompt n'est pas encore interprété et le mode
-            adresse arrive au jalon M6.
+            Budget IA : 0 USD — modèles locaux uniquement. Le monde est un bloc procédural (terrain,
+            rue, 5 bâtiments) qui réemploie la bibliothèque ; le prompt n'est pas encore interprété
+            (jalon M7) et le mode adresse arrive au jalon M6.
           </span>
           <button className="wf-button" type="submit" disabled={busy || !prompt.trim()}>
             {busy ? "Création…" : "Créer"}
@@ -87,12 +89,36 @@ export default function WorldsPage() {
               <strong>{w.name}</strong>
               <span className="wf-muted">
                 {w.created_at ? new Date(w.created_at).toLocaleString() : ""} · graine {w.seed}
+                {w.input_mode === "fork" ? " · copie" : ""}
                 {w.branch?.active_run_id ? " · construction en cours" : ""}
               </span>
             </Link>
           </li>
         ))}
       </ul>
+      <h2>Bibliothèque</h2>
+      <p className="wf-muted wf-small">
+        Versions immuables partagées par vos mondes : chaque fichier n'est stocké qu'une fois.
+      </p>
+      {assets?.length === 0 && <p className="wf-muted">Vide : elle se remplit à la première construction.</p>}
+      {assets && assets.length > 0 && (
+        <table className="wf-assets" data-testid="wf-assets">
+          <thead>
+            <tr><th>Asset</th><th>Catégorie</th><th>Taille</th><th>Mondes</th><th>Instances</th></tr>
+          </thead>
+          <tbody>
+            {assets.map((a) => (
+              <tr key={a.asset_ref}>
+                <td className="wf-mono">{a.asset_ref}</td>
+                <td>{a.category}</td>
+                <td>{(a.asset.size_bytes / 1024).toFixed(1)} Ko</td>
+                <td>{a.usage?.worlds ?? 0}</td>
+                <td>{a.usage?.instances ?? 0}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
     </div>
   );
 }
