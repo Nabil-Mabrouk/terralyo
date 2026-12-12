@@ -1,0 +1,12 @@
+{
+  "base_revision": "r2",
+  "entity_id": "cafe-007",
+  "component": "audio",
+  "prompt": "Baisse le volume",
+  "scope": "instance",
+  "budget": {
+    "mode": "LOCAL_ONLY",
+    "currency": "USD",
+    "maximum": "0"
+  }
+}

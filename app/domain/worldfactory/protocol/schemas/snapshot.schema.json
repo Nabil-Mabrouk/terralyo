@@ -1,0 +1,88 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://worldfactory.invalid/schemas/snapshot.schema.json",
+  "title": "snapshot",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "world_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "branch_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "revision_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "stable_revision_id": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "event_watermark": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "entities": {
+      "type": "array",
+      "items": {
+        "$ref": "scene-entity.schema.json"
+      }
+    },
+    "assets": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "size_bytes": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "media_type": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "sha256",
+          "size_bytes",
+          "media_type"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "environment": {
+      "type": "object"
+    },
+    "playable": {
+      "type": "boolean"
+    },
+    "provenance": {
+      "type": "object"
+    }
+  },
+  "required": [
+    "schema_version",
+    "world_id",
+    "branch_id",
+    "revision_id",
+    "stable_revision_id",
+    "event_watermark",
+    "entities",
+    "assets",
+    "environment",
+    "playable",
+    "provenance"
+  ],
+  "additionalProperties": false
+}

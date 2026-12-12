@@ -1,0 +1,216 @@
+[
+  {
+    "schema_version": 1,
+    "event_id": "event-1",
+    "world_id": "world-fixture",
+    "branch_id": "main",
+    "sequence": 1,
+    "occurred_at": "2026-01-01T10:00:01Z",
+    "type": "run.started",
+    "run_id": "run-fixture",
+    "task_id": "task-fixture",
+    "payload": {
+      "message": "fixture"
+    }
+  },
+  {
+    "schema_version": 1,
+    "event_id": "event-2",
+    "world_id": "world-fixture",
+    "branch_id": "main",
+    "sequence": 2,
+    "occurred_at": "2026-01-01T10:00:02Z",
+    "type": "revision.committed",
+    "run_id": "run-fixture",
+    "task_id": "task-fixture",
+    "payload": {
+      "base_revision": "r0",
+      "revision_id": "r1",
+      "stable_revision_id": null,
+      "operations": [
+        {
+          "op": "asset.bind",
+          "asset_ref": "cafe-007@1.0.0",
+          "asset": {
+            "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "size_bytes": 100,
+            "media_type": "model/gltf-binary"
+          }
+        },
+        {
+          "op": "entity.upsert",
+          "entity": {
+            "entity_id": "cafe-007",
+            "parent_id": null,
+            "asset_ref": "cafe-007@1.0.0",
+            "transform": {
+              "position_m": [
+                12.5,
+                0,
+                8.2
+              ],
+              "rotation_deg": [
+                0,
+                90,
+                0
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ]
+            },
+            "overrides": {},
+            "components": {
+              "audio": {
+                "gain": 0.5
+              }
+            },
+            "initial_state": {},
+            "chunk_id": "central"
+          }
+        }
+      ],
+      "reason": "Fixture contractuelle, non production",
+      "playable": false
+    }
+  },
+  {
+    "schema_version": 1,
+    "event_id": "event-3",
+    "world_id": "world-fixture",
+    "branch_id": "main",
+    "sequence": 3,
+    "occurred_at": "2026-01-01T10:00:03Z",
+    "type": "task.completed",
+    "run_id": "run-fixture",
+    "task_id": "task-fixture",
+    "payload": {
+      "task_id": "task-fixture"
+    }
+  },
+  {
+    "schema_version": 1,
+    "event_id": "event-4",
+    "world_id": "world-fixture",
+    "branch_id": "main",
+    "sequence": 4,
+    "occurred_at": "2026-01-01T10:00:04Z",
+    "type": "revision.committed",
+    "run_id": "run-fixture",
+    "task_id": "task-fixture",
+    "payload": {
+      "base_revision": "r1",
+      "revision_id": "r2",
+      "stable_revision_id": null,
+      "operations": [
+        {
+          "op": "entity.upsert",
+          "entity": {
+            "entity_id": "cafe-007",
+            "parent_id": null,
+            "asset_ref": "cafe-007@1.0.0",
+            "transform": {
+              "position_m": [
+                12.5,
+                0,
+                8.2
+              ],
+              "rotation_deg": [
+                0,
+                90,
+                0
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ]
+            },
+            "overrides": {
+              "wall_color": "ochre"
+            },
+            "components": {
+              "audio": {
+                "gain": 0.5
+              }
+            },
+            "initial_state": {},
+            "chunk_id": "central"
+          }
+        }
+      ],
+      "reason": "Fixture contractuelle, non production",
+      "playable": true
+    }
+  },
+  {
+    "schema_version": 1,
+    "event_id": "event-5",
+    "world_id": "world-fixture",
+    "branch_id": "main",
+    "sequence": 5,
+    "occurred_at": "2026-01-01T10:00:05Z",
+    "type": "revision.stable",
+    "run_id": "run-fixture",
+    "task_id": "task-fixture",
+    "payload": {
+      "revision_id": "r2"
+    }
+  },
+  {
+    "schema_version": 1,
+    "event_id": "event-6",
+    "world_id": "world-fixture",
+    "branch_id": "main",
+    "sequence": 6,
+    "occurred_at": "2026-01-01T10:00:06Z",
+    "type": "revision.committed",
+    "run_id": "run-fixture",
+    "task_id": "task-fixture",
+    "payload": {
+      "base_revision": "r2",
+      "revision_id": "r3",
+      "stable_revision_id": "r2",
+      "operations": [
+        {
+          "op": "entity.upsert",
+          "entity": {
+            "entity_id": "cafe-007",
+            "parent_id": null,
+            "asset_ref": "cafe-007@1.0.0",
+            "transform": {
+              "position_m": [
+                12.5,
+                0,
+                8.2
+              ],
+              "rotation_deg": [
+                0,
+                90,
+                0
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ]
+            },
+            "overrides": {
+              "wall_color": "ochre"
+            },
+            "components": {
+              "audio": {
+                "gain": 0.2
+              }
+            },
+            "initial_state": {},
+            "chunk_id": "central"
+          }
+        }
+      ],
+      "reason": "Fixture contractuelle, non production",
+      "playable": true
+    }
+  }
+]

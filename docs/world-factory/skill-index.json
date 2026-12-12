@@ -1,0 +1,512 @@
+[
+  {
+    "name": "orchestration",
+    "description": "Décomposer CREATE, MODIFY, IMPROVE, EXTEND ou BUILD en tâches autonomes, ordonnancer et superviser le travail.",
+    "path": ".agents/skills/orchestration/SKILL.md",
+    "group": "Gouvernance, exécution et coûts"
+  },
+  {
+    "name": "model-routing",
+    "description": "Choisir un modèle local ou externe autorisé en fonction de la tâche, des capacités et du budget, sans fallback payant implicite.",
+    "path": ".agents/skills/model-routing/SKILL.md",
+    "group": "Gouvernance, exécution et coûts"
+  },
+  {
+    "name": "ai-cost-accounting",
+    "description": "Contrôler et suivre précisément réservations, usages, estimations, coûts facturés et budgets multi-niveaux.",
+    "path": ".agents/skills/ai-cost-accounting/SKILL.md",
+    "group": "Gouvernance, exécution et coûts"
+  },
+  {
+    "name": "progress-reporting",
+    "description": "Donner des retours réguliers et vérifiables pendant les productions longues, suivre coûts, jalons, previews et blocages.",
+    "path": ".agents/skills/progress-reporting/SKILL.md",
+    "group": "Gouvernance, exécution et coûts"
+  },
+  {
+    "name": "project-bootstrap",
+    "description": "Créer un projet indépendant depuis un chassis versionné et vérifier outils, matériel, chemins, licences et isolation.",
+    "path": ".agents/skills/project-bootstrap/SKILL.md",
+    "group": "Gouvernance, exécution et coûts"
+  },
+  {
+    "name": "world-design",
+    "description": "Convertir une intention courte en monde structuré, jouable et cohérent, définir périmètre et critères d'acceptation.",
+    "path": ".agents/skills/world-design/SKILL.md",
+    "group": "Conception du jeu et du monde"
+  },
+  {
+    "name": "art-direction",
+    "description": "Fixer une grammaire visuelle photoréaliste cohérente, locale et réutilisable ; produire style bible et références.",
+    "path": ".agents/skills/art-direction/SKILL.md",
+    "group": "Conception du jeu et du monde"
+  },
+  {
+    "name": "urban-planning",
+    "description": "Concevoir rues, parcelles, places, relief et réseaux de circulation crédibles, accessibles et extensibles.",
+    "path": ".agents/skills/urban-planning/SKILL.md",
+    "group": "Conception du jeu et du monde"
+  },
+  {
+    "name": "geospatial-import",
+    "description": "Transformer des données géographiques libres en plan et relief locaux, avec CRS, provenance et licences.",
+    "path": ".agents/skills/geospatial-import/SKILL.md",
+    "group": "Conception du jeu et du monde"
+  },
+  {
+    "name": "terrain-generation",
+    "description": "Générer relief, surfaces au sol, routes et raccords de chunks sans ruptures ni collision défectueuse.",
+    "path": ".agents/skills/terrain-generation/SKILL.md",
+    "group": "Conception du jeu et du monde"
+  },
+  {
+    "name": "greybox",
+    "description": "Construire un niveau simplifié avant détails, tester échelle, déplacements, parcours et interactions structurelles.",
+    "path": ".agents/skills/greybox/SKILL.md",
+    "group": "Conception du jeu et du monde"
+  },
+  {
+    "name": "architecture",
+    "description": "Concevoir et générer bâtiments crédibles, modulaires, paramétrables, réutilisables et compatibles gameplay.",
+    "path": ".agents/skills/architecture/SKILL.md",
+    "group": "Fabrication 3D et artistique"
+  },
+  {
+    "name": "procedural-modelling",
+    "description": "Développer des générateurs déterministes et réutilisables, avec paramètres validés, seeds, tests et versionnage.",
+    "path": ".agents/skills/procedural-modelling/SKILL.md",
+    "group": "Fabrication 3D et artistique"
+  },
+  {
+    "name": "geometry-validation",
+    "description": "Contrôler qualité mesh, transforms, UV, pivots, colliders et import glTF avant publication.",
+    "path": ".agents/skills/geometry-validation/SKILL.md",
+    "group": "Fabrication 3D et artistique"
+  },
+  {
+    "name": "asset-search",
+    "description": "Résoudre un besoin par catalogue avant création, filtrer licences, compatibilité, qualité et coût.",
+    "path": ".agents/skills/asset-search/SKILL.md",
+    "group": "Bibliothèque et versionnement"
+  },
+  {
+    "name": "asset-acquisition",
+    "description": "Télécharger, importer et vérifier assets externes gratuits, sans dépendance payante ni risque de provenance.",
+    "path": ".agents/skills/asset-acquisition/SKILL.md",
+    "group": "Bibliothèque et versionnement"
+  },
+  {
+    "name": "asset-generation",
+    "description": "Générer uniquement les actifs absents, par script, modélisation ou modèle local/online autorisé, avec contrôle de qualité et droits.",
+    "path": ".agents/skills/asset-generation/SKILL.md",
+    "group": "Bibliothèque et versionnement"
+  },
+  {
+    "name": "asset-cataloguing",
+    "description": "Normaliser, indexer, qualifier et publier les actifs versionnés, y compris audio, matériaux, comportements et générateurs.",
+    "path": ".agents/skills/asset-cataloguing/SKILL.md",
+    "group": "Bibliothèque et versionnement"
+  },
+  {
+    "name": "asset-deduplication",
+    "description": "Éviter copies physiques et actifs redondants, préserver les références, provenance et historiques.",
+    "path": ".agents/skills/asset-deduplication/SKILL.md",
+    "group": "Bibliothèque et versionnement"
+  },
+  {
+    "name": "asset-customization",
+    "description": "Adapter un actif existant sans mutation du master, privilégier overrides ou dérivation minimale.",
+    "path": ".agents/skills/asset-customization/SKILL.md",
+    "group": "Bibliothèque et versionnement"
+  },
+  {
+    "name": "asset-versioning",
+    "description": "Gérer versions immuables, compatibilité, lockfiles, dépendances et migrations explicites multi-jeux.",
+    "path": ".agents/skills/asset-versioning/SKILL.md",
+    "group": "Bibliothèque et versionnement"
+  },
+  {
+    "name": "asset-quality-control",
+    "description": "Valider chaque actif selon catégorie avant admission dans la bibliothèque et assurer audit/revalidation.",
+    "path": ".agents/skills/asset-quality-control/SKILL.md",
+    "group": "Bibliothèque et versionnement"
+  },
+  {
+    "name": "entity-registry",
+    "description": "Maintenir identités stables, hiérarchie, transform, composants, interfaces et états pour chaque élément modifiable.",
+    "path": ".agents/skills/entity-registry/SKILL.md",
+    "group": "Moteur et gameplay"
+  },
+  {
+    "name": "scene-assembly",
+    "description": "Transformer le monde canonique en scènes Godot et chunks indépendants, référencer prefabs et ressources au lieu de tout fusionner.",
+    "path": ".agents/skills/scene-assembly/SKILL.md",
+    "group": "Moteur et gameplay"
+  },
+  {
+    "name": "materials-pbr",
+    "description": "Créer et réutiliser matériaux photoréalistes, échelle physique, maps et variantes d'usure, contrôler shader et coût.",
+    "path": ".agents/skills/materials-pbr/SKILL.md",
+    "group": "Fabrication 3D et artistique"
+  },
+  {
+    "name": "vegetation",
+    "description": "Distribuer espèces crédibles et variations naturelles, créer LOD/instancing, respecter circulation et climat.",
+    "path": ".agents/skills/vegetation/SKILL.md",
+    "group": "Fabrication 3D et artistique"
+  },
+  {
+    "name": "street-furniture",
+    "description": "Peupler rues et places d'objets utiles avec logique fonctionnelle, distribution et interactions.",
+    "path": ".agents/skills/street-furniture/SKILL.md",
+    "group": "Fabrication 3D et artistique"
+  },
+  {
+    "name": "interior-design",
+    "description": "Construire des intérieurs fonctionnels, compatibles avec enveloppe, accès, éclairage, navigation et audio.",
+    "path": ".agents/skills/interior-design/SKILL.md",
+    "group": "Fabrication 3D et artistique"
+  },
+  {
+    "name": "environmental-storytelling",
+    "description": "Donner au monde des traces de vie crédibles par détails motivés, cohérence locale et narration non verbale.",
+    "path": ".agents/skills/environmental-storytelling/SKILL.md",
+    "group": "Fabrication 3D et artistique"
+  },
+  {
+    "name": "lighting",
+    "description": "Configurer soleil, ciel, exposition, ombres, éclairage intérieur et budgets adaptés au matériel.",
+    "path": ".agents/skills/lighting/SKILL.md",
+    "group": "Fabrication 3D et artistique"
+  },
+  {
+    "name": "weather",
+    "description": "Modifier ambiance et environnement par presets/composants réversibles sans recréer la géométrie inutilement.",
+    "path": ".agents/skills/weather/SKILL.md",
+    "group": "Fabrication 3D et artistique"
+  },
+  {
+    "name": "character-generation",
+    "description": "Créer ou réutiliser personnages crédibles, riggés, compatibles animation, performance et droits.",
+    "path": ".agents/skills/character-generation/SKILL.md",
+    "group": "Fabrication 3D et artistique"
+  },
+  {
+    "name": "character-animation",
+    "description": "Réutiliser clips et rigs, configurer transitions, IK et animation d'interactions sans glissement ni rupture.",
+    "path": ".agents/skills/character-animation/SKILL.md",
+    "group": "Fabrication 3D et artistique"
+  },
+  {
+    "name": "npc-behaviour",
+    "description": "Construire agents de jeu autonomes crédibles, navigation, routines et dialogues sans dépendre de LLM à chaque frame.",
+    "path": ".agents/skills/npc-behaviour/SKILL.md",
+    "group": "Moteur et gameplay"
+  },
+  {
+    "name": "player-controller",
+    "description": "Implémenter déplacement première/troisième personne, caméra, input mapping, accessibilité et collisions.",
+    "path": ".agents/skills/player-controller/SKILL.md",
+    "group": "Moteur et gameplay"
+  },
+  {
+    "name": "object-interaction",
+    "description": "Définir comportements réutilisables, contrats d'action, états, feedback, physique et sauvegarde.",
+    "path": ".agents/skills/object-interaction/SKILL.md",
+    "group": "Moteur et gameplay"
+  },
+  {
+    "name": "vehicle-system",
+    "description": "Créer véhicules réutilisables, conduite, entrée/sortie, physique et collisions si scope le demande.",
+    "path": ".agents/skills/vehicle-system/SKILL.md",
+    "group": "Moteur et gameplay"
+  },
+  {
+    "name": "environmental-audio",
+    "description": "Créer soundscapes, SFX et musique libres, spatialiser et modifier indépendamment de la géométrie.",
+    "path": ".agents/skills/environmental-audio/SKILL.md",
+    "group": "Moteur et gameplay"
+  },
+  {
+    "name": "physics",
+    "description": "Construire collisions efficaces, corps dynamiques et interactions stables avec unités, masses et couches cohérentes.",
+    "path": ".agents/skills/physics/SKILL.md",
+    "group": "Moteur et gameplay"
+  },
+  {
+    "name": "navigation",
+    "description": "Générer navmeshes régionales, routes NPC et tests d'accès, gérer invalidation locale des changements spatiaux.",
+    "path": ".agents/skills/navigation/SKILL.md",
+    "group": "Moteur et gameplay"
+  },
+  {
+    "name": "performance-optimization",
+    "description": "Maintenir fluidité et mémoire sur hardware cible, mesurer avant/après et prioriser corrections localisées.",
+    "path": ".agents/skills/performance-optimization/SKILL.md",
+    "group": "Qualité et livraison"
+  },
+  {
+    "name": "visual-quality-assessment",
+    "description": "Inspecter réellement les captures, identifier défauts et produire tâches de correction ciblées, sans score fictif.",
+    "path": ".agents/skills/visual-quality-assessment/SKILL.md",
+    "group": "Qualité et livraison"
+  },
+  {
+    "name": "automated-playtesting",
+    "description": "Tester parcours, input, interactions, collisions, états et stabilité via harness déterministe et session graphique.",
+    "path": ".agents/skills/automated-playtesting/SKILL.md",
+    "group": "Qualité et livraison"
+  },
+  {
+    "name": "build-and-export",
+    "description": "Construire un exécutable indépendant du studio, verrouiller versions, packager licences et vérifier lancement.",
+    "path": ".agents/skills/build-and-export/SKILL.md",
+    "group": "Qualité et livraison"
+  },
+  {
+    "name": "licence-compliance",
+    "description": "Vérifier droits de code, assets, sources GIS, modèles IA et sorties, tenir SBOM et crédits.",
+    "path": ".agents/skills/licence-compliance/SKILL.md",
+    "group": "Qualité et livraison"
+  },
+  {
+    "name": "skill-improvement",
+    "description": "Capitaliser incidents, méthodes, tests et générateurs, proposer modifications skills versionnées sans auto-dérive.",
+    "path": ".agents/skills/skill-improvement/SKILL.md",
+    "group": "Gouvernance, exécution et coûts"
+  },
+  {
+    "name": "entity-selection",
+    "description": "Permettre de pointer une entité à la manette et transmettre contexte exact à l'agent pour édition locale.",
+    "path": ".agents/skills/entity-selection/SKILL.md",
+    "group": "Modification incrémentale"
+  },
+  {
+    "name": "dependency-analysis",
+    "description": "Construire graphe de dépendances typées et spatiales, calculer le plus petit ensemble valide à reconstruire.",
+    "path": ".agents/skills/dependency-analysis/SKILL.md",
+    "group": "Modification incrémentale"
+  },
+  {
+    "name": "incremental-build",
+    "description": "Exécuter uniquement tâches invalidées, cache par contenu, staging et checkpoints reproductibles.",
+    "path": ".agents/skills/incremental-build/SKILL.md",
+    "group": "Modification incrémentale"
+  },
+  {
+    "name": "scene-patching",
+    "description": "Appliquer opérations structurées à révision canonique, contrôler préconditions, preview et commit ou rollback.",
+    "path": ".agents/skills/scene-patching/SKILL.md",
+    "group": "Modification incrémentale"
+  },
+  {
+    "name": "state-migration",
+    "description": "Préserver sauvegardes joueur/NPC/objets lors de remplacement d'assets, mises à jour et rollback.",
+    "path": ".agents/skills/state-migration/SKILL.md",
+    "group": "Modification incrémentale"
+  },
+  {
+    "name": "rollback-recovery",
+    "description": "Revenir à dernière révision validée, reprendre tâches, gérer annulation et crash sans corruption ni double coût.",
+    "path": ".agents/skills/rollback-recovery/SKILL.md",
+    "group": "Modification incrémentale"
+  },
+  {
+    "name": "regression-testing",
+    "description": "Garantir qu'une modification préserve zones, contrats, comportements, états et performances non concernés.",
+    "path": ".agents/skills/regression-testing/SKILL.md",
+    "group": "Modification incrémentale"
+  },
+  {
+    "name": "library-maintenance",
+    "description": "Surveiller intégrité, obsolescence, droits, stockage et backups sans supprimer actifs utilisés.",
+    "path": ".agents/skills/library-maintenance/SKILL.md",
+    "group": "Bibliothèque et versionnement"
+  },
+  {
+    "name": "production-cost-optimization",
+    "description": "Mesurer coût réel de production et modifications, maximiser capitalisation, arbitrer qualité/temps/IA.",
+    "path": ".agents/skills/production-cost-optimization/SKILL.md",
+    "group": "Gouvernance, exécution et coûts"
+  },
+  {
+    "name": "security-sandbox",
+    "description": "Isoler agents et outils, protéger secrets, imports, écritures et appels réseau/IA.",
+    "path": ".agents/skills/security-sandbox/SKILL.md",
+    "group": "Gouvernance, exécution et coûts"
+  },
+  {
+    "name": "chunk-streaming",
+    "description": "Gérer zones/chunks, chargement, LOD, raccords et modifications indépendantes pour monde extensible.",
+    "path": ".agents/skills/chunk-streaming/SKILL.md",
+    "group": "Moteur et gameplay"
+  },
+  {
+    "name": "save-game",
+    "description": "Créer sauvegarde locale portable, versionnée, atomique et testée ; isoler monde statique et état joueur.",
+    "path": ".agents/skills/save-game/SKILL.md",
+    "group": "Moteur et gameplay"
+  },
+  {
+    "name": "game-design",
+    "description": "Transformer exploration en gameplay réutilisable, définir objectifs, feedback, progression et limites sans surdévelopper.",
+    "path": ".agents/skills/game-design/SKILL.md",
+    "group": "Conception du jeu et du monde"
+  },
+  {
+    "name": "toolchain-integration",
+    "description": "Implémenter interfaces stables entre agents, Blender, Godot, Python, stockage et éventuel MCP, sans dépendance payante.",
+    "path": ".agents/skills/toolchain-integration/SKILL.md",
+    "group": "Gouvernance, exécution et coûts"
+  },
+  {
+    "name": "asset-migration",
+    "description": "Mettre à niveau des références d'actifs dans des jeux sélectionnés sans modifier les versions publiées ni les autres jeux.",
+    "path": ".agents/skills/asset-migration/SKILL.md",
+    "group": "Bibliothèque et versionnement"
+  },
+  {
+    "name": "dialogue-system",
+    "description": "Concevoir dialogues réutilisables, sous-titres, menus à la manette et transitions sûres avec les NPC.",
+    "path": ".agents/skills/dialogue-system/SKILL.md",
+    "group": "Moteur et gameplay"
+  },
+  {
+    "name": "quality-gates",
+    "description": "Agréger preuves, verdicts et gates pour décider passage, publication, livraison partielle ou blocage.",
+    "path": ".agents/skills/quality-gates/SKILL.md",
+    "group": "Qualité et livraison"
+  },
+  {
+    "name": "web-platform-architecture",
+    "description": "Construire une plateforme web modulaire, observable et incrémentale, du navigateur aux workers.",
+    "path": ".agents/skills/web-platform-architecture/SKILL.md",
+    "group": "Plateforme web et production visuelle V2"
+  },
+  {
+    "name": "web-rendering",
+    "description": "Configurer le rendu temps réel Three.js pour photoréalisme et qualité adaptative sur navigateur.",
+    "path": ".agents/skills/web-rendering/SKILL.md",
+    "group": "Plateforme web et production visuelle V2"
+  },
+  {
+    "name": "web-scene-runtime",
+    "description": "Appliquer des révisions de scène Three.js par ID stable sans rechargement complet.",
+    "path": ".agents/skills/web-scene-runtime/SKILL.md",
+    "group": "Plateforme web et production visuelle V2"
+  },
+  {
+    "name": "web-gameplay",
+    "description": "Rendre une révision stable jouable via Rapier, souris, clavier et manette.",
+    "path": ".agents/skills/web-gameplay/SKILL.md",
+    "group": "Plateforme web et production visuelle V2"
+  },
+  {
+    "name": "geocoding",
+    "description": "Résoudre une adresse en coordonnées et AOI via source libre autorisée sans fuite de données.",
+    "path": ".agents/skills/geocoding/SKILL.md",
+    "group": "Plateforme web et production visuelle V2"
+  },
+  {
+    "name": "geospatial-data-acquisition",
+    "description": "Acquérir, mettre en cache et tracer les jeux de données ouverts pour une AOI limitée.",
+    "path": ".agents/skills/geospatial-data-acquisition/SKILL.md",
+    "group": "Plateforme web et production visuelle V2"
+  },
+  {
+    "name": "real-world-reconstruction",
+    "description": "Transformer emprises, relief et routes observés en scène jouable enrichie et traçable.",
+    "path": ".agents/skills/real-world-reconstruction/SKILL.md",
+    "group": "Plateforme web et production visuelle V2"
+  },
+  {
+    "name": "geospatial-fidelity",
+    "description": "Mesurer séparément la fidélité aux sources et le photoréalisme de la reconstruction.",
+    "path": ".agents/skills/geospatial-fidelity/SKILL.md",
+    "group": "Plateforme web et production visuelle V2"
+  },
+  {
+    "name": "progressive-world-generation",
+    "description": "Organiser les tâches pour montrer des étapes 3D réelles avant le résultat final.",
+    "path": ".agents/skills/progressive-world-generation/SKILL.md",
+    "group": "Plateforme web et production visuelle V2"
+  },
+  {
+    "name": "event-streaming",
+    "description": "Diffuser journal durable et continu par SSE avec reconnexion, replay et contrôle d’accès.",
+    "path": ".agents/skills/event-streaming/SKILL.md",
+    "group": "Plateforme web et production visuelle V2"
+  },
+  {
+    "name": "scene-delta-protocol",
+    "description": "Définir les patches atomiques et réducteurs déterministes entre le monde canonique et le navigateur.",
+    "path": ".agents/skills/scene-delta-protocol/SKILL.md",
+    "group": "Plateforme web et production visuelle V2"
+  },
+  {
+    "name": "visual-production-timeline",
+    "description": "Construire un historique visuel rejouable des révisions, comparaisons et variantes.",
+    "path": ".agents/skills/visual-production-timeline/SKILL.md",
+    "group": "Plateforme web et production visuelle V2"
+  },
+  {
+    "name": "agent-visualization",
+    "description": "Associer le travail réel des agents aux zones et objets visibles du monde.",
+    "path": ".agents/skills/agent-visualization/SKILL.md",
+    "group": "Plateforme web et production visuelle V2"
+  },
+  {
+    "name": "cinematic-camera",
+    "description": "Mettre en scène les changements réels via une caméra automatique contrôlable.",
+    "path": ".agents/skills/cinematic-camera/SKILL.md",
+    "group": "Plateforme web et production visuelle V2"
+  },
+  {
+    "name": "web-asset-streaming",
+    "description": "Livrer GLB, textures et audio par hash avec cache, priorité et contrôle mémoire.",
+    "path": ".agents/skills/web-asset-streaming/SKILL.md",
+    "group": "Plateforme web et production visuelle V2"
+  },
+  {
+    "name": "interactive-world-editing",
+    "description": "Transformer une sélection et un prompt court en patch contrôlé, réversible et local.",
+    "path": ".agents/skills/interactive-world-editing/SKILL.md",
+    "group": "Plateforme web et production visuelle V2"
+  },
+  {
+    "name": "multi-tenant-isolation",
+    "description": "Isoler mondes, assets, coûts, événements et workers par tenant avec droits explicites.",
+    "path": ".agents/skills/multi-tenant-isolation/SKILL.md",
+    "group": "Plateforme web et production visuelle V2"
+  },
+  {
+    "name": "distributed-workers",
+    "description": "Planifier et reprendre des tâches CPU/GPU/locales avec leases, fencing et checkpoints.",
+    "path": ".agents/skills/distributed-workers/SKILL.md",
+    "group": "Plateforme web et production visuelle V2"
+  },
+  {
+    "name": "contabo-deployment",
+    "description": "Déployer et maintenir le studio sur VPS Contabo sans achat annexe ni GPU obligatoire.",
+    "path": ".agents/skills/contabo-deployment/SKILL.md",
+    "group": "Plateforme web et production visuelle V2"
+  },
+  {
+    "name": "platform-observability",
+    "description": "Mesurer et rendre visibles l’avancement, les ressources, les erreurs, les coûts et les preuves.",
+    "path": ".agents/skills/platform-observability/SKILL.md",
+    "group": "Plateforme web et production visuelle V2"
+  },
+  {
+    "name": "skill-runtime-integration",
+    "description": "Transformer une compétence documentaire en capacité exécutable versionnée et contrôlée.",
+    "path": ".agents/skills/skill-runtime-integration/SKILL.md",
+    "group": "Plateforme web et production visuelle V2"
+  },
+  {
+    "name": "web-acceptance-testing",
+    "description": "Vérifier la plateforme de bout en bout avec navigateur, fixtures, qualité et mesures réelles.",
+    "path": ".agents/skills/web-acceptance-testing/SKILL.md",
+    "group": "Plateforme web et production visuelle V2"
+  }
+]

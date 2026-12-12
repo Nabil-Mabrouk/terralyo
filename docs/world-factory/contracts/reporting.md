@@ -1,0 +1,21 @@
+# Reporting continu, résilience et supervision
+
+**V2 :** noms d’événements pointés et séquence par branche (non par run) selon `../contracts/web/event.schema.json` et `../docs/06-data-and-api.md`. Mapper les noms underscore V1 dans un adaptateur unique ; pas de double émission. Les cadences et règles de progression ci-dessous restent valides.
+
+## Événements et cadence
+Émettre `run_started`, `plan_ready`, `task_started`, `task_progress`, `task_validating`, `task_completed`, `task_failed`, `task_blocked`, `asset_reused`, `asset_created`, `budget_warning`, `budget_blocked`, `preview_ready`, `checkpoint_saved`, `heartbeat`, `run_completed`, `run_cancelled`. Tous les événements écrits d'abord dans journal durable append-only avec séquence, puis diffusés par SSE/WebSocket (ou terminal/polling) depuis un superviseur indépendant des appels LLM et Blender. Heartbeat toutes les 30 s ; résumé humain maximum toutes les 120 s pendant exécution, plus événements importants immédiats. Coalescer événements répétitifs et ne pas solliciter un LLM payant pour rédiger les résumés ; générer depuis métriques et templates. Pas de notification par défaut en dehors du client, pas de service payant.
+
+## Données affichées
+Run, projet, révision, durée réelle, phase courante, tâche active, tâches réussies/total, pondération de travail, assets exact/variant/generator/import/new (dénominateur explicite), derniers changements, prochains objectifs, blocages, retries, tests pass/fail/not_run, captures/preview accessibles et date, budget (autorisé, engagé, calculé, facturé, inconnu, disponible), modèle utilisé et raison. Détailler les coûts par jeu, run, tâche, modèle et agent ; ne pas cacher les échecs facturés. Pour un appel encore en cours, afficher réservé et elapsed, non son coût final supposé.
+
+## Progression honnête
+Pourcentage = somme des poids des tâches acceptées / somme des poids du plan actuellement validé. Poids définis au plan, estimés, révisables avec événement plan_revised et ancienne/nouvelle base ; ne pas faire avancer sur simple heartbeat ni temps écoulé. Si scope incertain, afficher étapes plutôt que pourcentage fictif. ETA facultative et intervalle, seulement après assez d'observations comparables ; signaler estimation, pas de promesse. Les tâches en échec ne sont pas terminées. Un run terminal partiel est explicitement partiel.
+
+## Longs processus
+Le superviseur lance chaque outil comme sous-processus suivi, capture stdout/stderr (expurgés), horodatage, code de retour et ressources. Émettre heartbeat même si worker silencieux ; distinguer actif/silencieux/bloqué. Après seuil de silence configurable, vérifier process/GPU, puis timeout par tâche, demande de terminaison et kill si nécessaire. Ne pas relancer à l'aveugle un appel distant dont la facturation est incertaine. Checkpoint avant opérations coûteuses et après validation ; reprise depuis entrée/hashes, révision, tâche active et réservations. Les tâches idempotentes peuvent reprendre ; jamais dupliquer une publication ou un paiement. Pause/cancel : arrêter nouveaux appels, terminer ou interrompre proprement, garder staging et logs, rapprocher réservations, laisser dernière révision validée intacte.
+
+## Expérience utilisateur
+Le tableau de bord présente: timeline jalons, activité en cours, miniatures, métriques, dépenses et alertes, actions pause/reprendre/annuler/ouvrir preview. Les décisions créatives ordinaires sont autonomes et journalisées ; solliciter utilisateur seulement pour budget supplémentaire, cible irrésolue, migration globale, risque majeur ou choix irréversible. L'utilisateur doit pouvoir jouer un build intermédiaire sans perturber le staging de la suivante. Livrer localement un résumé par jalon et un bilan terminal. Une simple session chat sans processus autonome ne peut pas garantir cadence ni notifications ; dans ce cas reporter ce qui a réellement été accompli.
+
+## Modèle de résumé
+`[HH:MM UTC | run R] Phase: Assemblage. 12/24 tâches validées (48% pondéré). Actifs: 31 réutilisés, 4 variantes, 2 nouveaux. Dernier jalon: place jouable, collisions OK. En cours: façade B007. Tests 18/19, 1 bloquant. Coût externe calculé $0.42, réservé $0.10, plafond $2.00, facturé non rapproché. Prochain: inspection visuelle. Preview: runs/R/previews/square.webp.` Valeurs fictives.

@@ -1,0 +1,41 @@
+{
+  "schema_version": 1,
+  "model_mode": "LOCAL_ONLY",
+  "currency": "USD",
+  "online_budget": {
+    "studio_period": "0",
+    "game": "0",
+    "run": "0",
+    "task": "0"
+  },
+  "external_models": [],
+  "allow_other_paid_services": false,
+  "reporting": {
+    "heartbeat_seconds": 30,
+    "summary_max_seconds": 120
+  },
+  "max_task_repairs": 2,
+  "max_visual_iterations": 3,
+  "default_edit_scope": "instance",
+  "renderer": {
+    "engine": "Three.js WebGL2",
+    "version": null,
+    "resolution": [
+      1920,
+      1080
+    ],
+    "target_fps": 30,
+    "target_1_percent_low_fps": 24,
+    "optional_webgpu": true
+  },
+  "hardware_profile": null,
+  "native_export": "Godot optional",
+  "platform": {
+    "deployment": "existing_contabo",
+    "database": "postgresql-postgis",
+    "max_aoi_radius_m": 100,
+    "max_active_runs": 1,
+    "default_private": true,
+    "allow_additional_paid_infrastructure": false
+  }
+}

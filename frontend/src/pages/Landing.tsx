@@ -14,6 +14,13 @@ import Navbar from "../components/layout/Navbar";
 import Footer from "../components/layout/Footer";
 import "../landing.css";
 import DesignedLanding, { hasDesignedLanding } from "../design/DesignedLanding";
+import { useInRouterContext } from "react-router-dom";
+import SEO from "../components/seo/SEO";
+
+// Description du projet (project.description reste vide côté opérateur) :
+// posée ici par le composant SEO du châssis, jamais par une balise à la main.
+export const LANDING_DESCRIPTION =
+  "terralyo transforme une adresse ou une courte description en monde 3D explorable dans le navigateur, construit en direct étape par étape, avec un historique rejouable et des coûts affichés.";
 
 const data = manifest as LandingManifest;
 
@@ -35,7 +42,15 @@ export function fontHrefForSkin(skin: string): string {
 }
 
 export default function Landing() {
-  return hasDesignedLanding ? <DesignedLanding /> : <LegacyLanding />;
+  // SEO lit la route courante : hors routeur (tests du châssis qui rendent la
+  // landing seule), il n'y a pas d'URL à décrire.
+  const inRouter = useInRouterContext();
+  return (
+    <>
+      {inRouter && <SEO description={LANDING_DESCRIPTION} />}
+      {hasDesignedLanding ? <DesignedLanding /> : <LegacyLanding />}
+    </>
+  );
 }
 
 function LegacyLanding() {

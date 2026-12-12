@@ -1,0 +1,212 @@
+"""Minimal deterministic glTF 2.0 binary (GLB) writer — no third-party library.
+
+Geometry is in metres, Y-up, +X right, -Z forward (glTF convention, which is
+also the project convention). Output bytes are a pure function of the inputs
+(sorted JSON keys, fixed generator string) so identical inputs dedupe in CAS.
+"""
+
+import json
+import struct
+from dataclasses import dataclass, field
+
+GENERATOR = "terralyo-worldfactory glb 1"
+
+_ARRAY_BUFFER = 34962
+_ELEMENT_ARRAY_BUFFER = 34963
+_FLOAT = 5126
+_UNSIGNED_SHORT = 5123
+_UNSIGNED_INT = 5125
+
+
+@dataclass
+class Material:
+    base_color: tuple[float, float, float, float]
+    roughness: float = 0.9
+    metallic: float = 0.0
+    name: str = "material"
+
+
+@dataclass
+class MeshPart:
+    positions: list[float]
+    normals: list[float]
+    indices: list[int]
+    material: Material
+    name: str = "part"
+
+
+@dataclass
+class MeshBuilder:
+    parts: list[MeshPart] = field(default_factory=list)
+
+    def add_box(self, center: tuple[float, float, float], size: tuple[float, float, float],
+                material: Material, name: str = "box") -> None:
+        cx, cy, cz = center
+        hx, hy, hz = size[0] / 2, size[1] / 2, size[2] / 2
+        faces = [
+            ((1, 0, 0), [(hx, -hy, -hz), (hx, hy, -hz), (hx, hy, hz), (hx, -hy, hz)]),
+            ((-1, 0, 0), [(-hx, -hy, hz), (-hx, hy, hz), (-hx, hy, -hz), (-hx, -hy, -hz)]),
+            ((0, 1, 0), [(-hx, hy, -hz), (-hx, hy, hz), (hx, hy, hz), (hx, hy, -hz)]),
+            ((0, -1, 0), [(-hx, -hy, hz), (-hx, -hy, -hz), (hx, -hy, -hz), (hx, -hy, hz)]),
+            ((0, 0, 1), [(hx, -hy, hz), (hx, hy, hz), (-hx, hy, hz), (-hx, -hy, hz)]),
+            ((0, 0, -1), [(-hx, -hy, -hz), (-hx, hy, -hz), (hx, hy, -hz), (hx, -hy, -hz)]),
+        ]
+        positions: list[float] = []
+        normals: list[float] = []
+        indices: list[int] = []
+        for i, (normal, vertices) in enumerate(faces):
+            for x, y, z in vertices:
+                positions.extend((x + cx, y + cy, z + cz))
+                normals.extend(normal)
+            b = i * 4
+            indices.extend((b, b + 1, b + 2, b, b + 2, b + 3))
+        self.parts.append(MeshPart(positions, normals, indices, material, name))
+
+    def add_gable_roof(self, center: tuple[float, float, float], width: float, depth: float,
+                       height: float, material: Material, name: str = "roof") -> None:
+        """Symmetric gable roof, ridge along Z. `center` is the eave-level centre."""
+        cx, cy, cz = center
+        hw, hd = width / 2, depth / 2
+        a = (cx - hw, cy, cz - hd)
+        b = (cx + hw, cy, cz - hd)
+        c = (cx + hw, cy, cz + hd)
+        d = (cx - hw, cy, cz + hd)
+        r1 = (cx, cy + height, cz - hd)
+        r2 = (cx, cy + height, cz + hd)
+        tris = [
+            (d, c, r2), (a, r1, b),  # gables (front +Z, back -Z)
+        ]
+        quads = [(a, d, r2, r1), (c, b, r1, r2)]  # left / right slopes
+        positions: list[float] = []
+        normals: list[float] = []
+        indices: list[int] = []
+
+        def normal_of(p0, p1, p2):
+            ux, uy, uz = (p1[i] - p0[i] for i in range(3))
+            vx, vy, vz = (p2[i] - p0[i] for i in range(3))
+            nx, ny, nz = uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx
+            length = (nx * nx + ny * ny + nz * nz) ** 0.5 or 1.0
+            return (nx / length, ny / length, nz / length)
+
+        for tri in tris:
+            n = normal_of(*tri)
+            base = len(positions) // 3
+            for p in tri:
+                positions.extend(p)
+                normals.extend(n)
+            indices.extend((base, base + 1, base + 2))
+        for quad in quads:
+            n = normal_of(quad[0], quad[1], quad[2])
+            base = len(positions) // 3
+            for p in quad:
+                positions.extend(p)
+                normals.extend(n)
+            indices.extend((base, base + 1, base + 2, base, base + 2, base + 3))
+        self.parts.append(MeshPart(positions, normals, indices, material, name))
+
+    def to_glb(self) -> bytes:
+        return encode_glb(self.parts)
+
+
+def _bounds(values: list[float]) -> tuple[list[float], list[float]]:
+    xs, ys, zs = values[0::3], values[1::3], values[2::3]
+    return [min(xs), min(ys), min(zs)], [max(xs), max(ys), max(zs)]
+
+
+def encode_glb(parts: list[MeshPart]) -> bytes:
+    if not parts:
+        raise ValueError("a GLB needs at least one mesh part")
+    materials: list[Material] = []
+    material_index: dict[tuple, int] = {}
+    binary = bytearray()
+    views: list[dict] = []
+    accessors: list[dict] = []
+    primitives: list[dict] = []
+
+    def add_view(data: bytes, target: int) -> int:
+        while len(binary) % 4:
+            binary.append(0)
+        views.append({"buffer": 0, "byteOffset": len(binary), "byteLength": len(data),
+                      "target": target})
+        binary.extend(data)
+        return len(views) - 1
+
+    for part in parts:
+        key = (part.material.name, part.material.base_color, part.material.roughness,
+               part.material.metallic)
+        if key not in material_index:
+            material_index[key] = len(materials)
+            materials.append(part.material)
+        vertex_count = len(part.positions) // 3
+        pos_view = add_view(struct.pack(f"<{len(part.positions)}f", *part.positions),
+                            _ARRAY_BUFFER)
+        lo, hi = _bounds(part.positions)
+        accessors.append({"bufferView": pos_view, "componentType": _FLOAT, "count": vertex_count,
+                          "type": "VEC3", "min": lo, "max": hi})
+        pos_acc = len(accessors) - 1
+        nrm_view = add_view(struct.pack(f"<{len(part.normals)}f", *part.normals), _ARRAY_BUFFER)
+        accessors.append({"bufferView": nrm_view, "componentType": _FLOAT, "count": vertex_count,
+                          "type": "VEC3"})
+        nrm_acc = len(accessors) - 1
+        if vertex_count <= 65535:
+            idx = struct.pack(f"<{len(part.indices)}H", *part.indices)
+            component = _UNSIGNED_SHORT
+        else:
+            idx = struct.pack(f"<{len(part.indices)}I", *part.indices)
+            component = _UNSIGNED_INT
+        idx_view = add_view(idx, _ELEMENT_ARRAY_BUFFER)
+        accessors.append({"bufferView": idx_view, "componentType": component,
+                          "count": len(part.indices), "type": "SCALAR"})
+        primitives.append({"attributes": {"POSITION": pos_acc, "NORMAL": nrm_acc},
+                           "indices": len(accessors) - 1,
+                           "material": material_index[key]})
+    while len(binary) % 4:
+        binary.append(0)
+
+    document = {
+        "asset": {"version": "2.0", "generator": GENERATOR},
+        "scene": 0,
+        "scenes": [{"nodes": [0]}],
+        "nodes": [{"mesh": 0}],
+        "meshes": [{"primitives": primitives}],
+        "materials": [
+            {"name": m.name,
+             "pbrMetallicRoughness": {"baseColorFactor": list(m.base_color),
+                                      "metallicFactor": m.metallic,
+                                      "roughnessFactor": m.roughness}}
+            for m in materials
+        ],
+        "buffers": [{"byteLength": len(binary)}],
+        "bufferViews": views,
+        "accessors": accessors,
+    }
+    json_chunk = json.dumps(document, separators=(",", ":"), sort_keys=True).encode()
+    json_chunk += b" " * (-len(json_chunk) % 4)
+    total = 12 + 8 + len(json_chunk) + 8 + len(binary)
+    return (
+        struct.pack("<4sII", b"glTF", 2, total)
+        + struct.pack("<I4s", len(json_chunk), b"JSON") + json_chunk
+        + struct.pack("<I4s", len(binary), b"BIN\0") + bytes(binary)
+    )
+
+
+def parse_glb(data: bytes) -> dict:
+    """Structural check used by tests and the blob validator: returns JSON doc."""
+    magic, version, total = struct.unpack_from("<4sII", data, 0)
+    if magic != b"glTF" or version != 2 or total != len(data):
+        raise ValueError("not a glTF 2.0 binary")
+    json_len, json_type = struct.unpack_from("<I4s", data, 12)
+    if json_type != b"JSON":
+        raise ValueError("first chunk must be JSON")
+    document = json.loads(data[20:20 + json_len])
+    offset = 20 + json_len
+    bin_len, bin_type = struct.unpack_from("<I4s", data, offset)
+    if bin_type != b"BIN\0" or bin_len < document["buffers"][0]["byteLength"]:
+        raise ValueError("invalid BIN chunk")
+    for buffer in document["buffers"]:
+        if "uri" in buffer:
+            raise ValueError("external buffer URIs are not allowed")
+    for image in document.get("images", []):
+        if "uri" in image:
+            raise ValueError("external image URIs are not allowed")
+    return document

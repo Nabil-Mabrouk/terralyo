@@ -1,0 +1,39 @@
+{
+  "schema_version": 1,
+  "game_id": "porto",
+  "revision": "r001",
+  "seed": 42815,
+  "style": {
+    "region": "Mediterranean",
+    "season": "summer",
+    "period": "contemporary",
+    "time": "17:30"
+  },
+  "bounds_m": [
+    150,
+    150
+  ],
+  "gameplay": {
+    "perspective": "first_person",
+    "controller": true,
+    "interiors": 2,
+    "interactions_target": 20
+  },
+  "performance": {
+    "resolution": [
+      1920,
+      1080
+    ],
+    "fps_target": 30,
+    "hardware": "to_be_measured"
+  },
+  "chunks": [
+    "central-square",
+    "harbour"
+  ],
+  "entity_files": [
+    "entities/cafe-007.json"
+  ],
+  "lockfile": "asset-lock.json",
+  "model_policy": "LOCAL_ONLY"
+}

@@ -1,0 +1,1363 @@
+{
+ "root": {
+  "schema_version": 1,
+  "world_id": "344f7f50-5e95-4568-9edd-74f7e2727685",
+  "branch_id": "71c98198-355c-43f1-ae12-63e3f18826af",
+  "revision_id": "1e60c364-fb40-446f-ad5b-d0b009a821ca",
+  "stable_revision_id": null,
+  "event_watermark": 2,
+  "entities": [],
+  "assets": {},
+  "environment": {},
+  "playable": false,
+  "provenance": {
+   "mode": "synthetic_fixture",
+   "generator": "terralyo.greybox@1.0.0",
+   "photorealistic": false,
+   "geographic_fidelity": "fictional",
+   "note": "M1 : volumes procéduraux déterministes ; le prompt n'est pas encore interprété."
+  }
+ },
+ "events": [
+  {
+   "schema_version": 1,
+   "event_id": "c3720ca8-9a6d-4304-abac-5da60b4cd749",
+   "world_id": "344f7f50-5e95-4568-9edd-74f7e2727685",
+   "branch_id": "71c98198-355c-43f1-ae12-63e3f18826af",
+   "sequence": 3,
+   "occurred_at": "2026-12-12T12:53:14.924521Z",
+   "type": "task.started",
+   "run_id": "0703a6d1-6dca-4130-90cc-22ded9d26f6f",
+   "task_id": "2867d977-6375-4756-887d-541a6065c414",
+   "payload": {
+    "title": "Terrain et rue",
+    "handler": "greybox.terrain",
+    "attempt": 1
+   }
+  },
+  {
+   "schema_version": 1,
+   "event_id": "32d2cc92-9355-4332-ad7a-01fc8236a819",
+   "world_id": "344f7f50-5e95-4568-9edd-74f7e2727685",
+   "branch_id": "71c98198-355c-43f1-ae12-63e3f18826af",
+   "sequence": 4,
+   "occurred_at": "2026-12-12T12:53:14.977459Z",
+   "type": "revision.committed",
+   "run_id": "0703a6d1-6dca-4130-90cc-22ded9d26f6f",
+   "task_id": "2867d977-6375-4756-887d-541a6065c414",
+   "payload": {
+    "base_revision": "1e60c364-fb40-446f-ad5b-d0b009a821ca",
+    "revision_id": "82f8bf18-337c-4c44-9aca-cf4802280364",
+    "stable_revision_id": null,
+    "operations": [
+     {
+      "op": "asset.bind",
+      "asset_ref": "terrain-flat@1.0.0",
+      "asset": {
+       "sha256": "68d06a0aeab086ca604cfe7df2d85af1085c52312c7d3d99a0d0d4e72b1faea0",
+       "size_bytes": 1524,
+       "media_type": "model/gltf-binary"
+      }
+     },
+     {
+      "op": "asset.bind",
+      "asset_ref": "road-straight@1.0.0",
+      "asset": {
+       "sha256": "45db6cba85faac13bbcbd178bb53a567371107ed777078c82f7785b13963348d",
+       "size_bytes": 3932,
+       "media_type": "model/gltf-binary"
+      }
+     },
+     {
+      "op": "environment.set",
+      "environment": {
+       "sun": {
+        "azimuth_deg": 220.0,
+        "elevation_deg": 38.0
+       },
+       "sky": "clear",
+       "time_of_day": "afternoon",
+       "seed": 42
+      }
+     },
+     {
+      "op": "entity.upsert",
+      "entity": {
+       "entity_id": "terrain",
+       "parent_id": null,
+       "asset_ref": "terrain-flat@1.0.0",
+       "transform": {
+        "position_m": [
+         0.0,
+         0.0,
+         0.0
+        ],
+        "rotation_deg": [
+         0.0,
+         0.0,
+         0.0
+        ],
+        "scale": [
+         1.0,
+         1.0,
+         1.0
+        ]
+       },
+       "overrides": {},
+       "components": {
+        "collision": {
+         "shape": "mesh"
+        },
+        "label": "Terrain"
+       },
+       "initial_state": {},
+       "chunk_id": "central"
+      }
+     },
+     {
+      "op": "entity.upsert",
+      "entity": {
+       "entity_id": "road-main",
+       "parent_id": null,
+       "asset_ref": "road-straight@1.0.0",
+       "transform": {
+        "position_m": [
+         0.0,
+         0.0,
+         0.0
+        ],
+        "rotation_deg": [
+         0.0,
+         0.0,
+         0.0
+        ],
+        "scale": [
+         1.0,
+         1.0,
+         1.0
+        ]
+       },
+       "overrides": {},
+       "components": {
+        "label": "Rue principale",
+        "road": {
+         "width_m": 8.0
+        }
+       },
+       "initial_state": {},
+       "chunk_id": "central"
+      }
+     }
+    ],
+    "reason": "Terrain plat 100×100 m et rue avec trottoirs générés",
+    "playable": false,
+    "impact": {
+     "entities": [
+      "terrain",
+      "road-main"
+     ],
+     "aabb": {
+      "min": [
+       -50.0,
+       -0.5,
+       -50.0
+      ],
+      "max": [
+       50.0,
+       0.2,
+       50.0
+      ]
+     },
+     "chunks": [
+      "central"
+     ]
+    }
+   }
+  },
+  {
+   "schema_version": 1,
+   "event_id": "02ad052b-c864-4427-b97a-cf6fd3351ab5",
+   "world_id": "344f7f50-5e95-4568-9edd-74f7e2727685",
+   "branch_id": "71c98198-355c-43f1-ae12-63e3f18826af",
+   "sequence": 5,
+   "occurred_at": "2026-12-12T12:53:14.981977Z",
+   "type": "task.completed",
+   "run_id": "0703a6d1-6dca-4130-90cc-22ded9d26f6f",
+   "task_id": "2867d977-6375-4756-887d-541a6065c414",
+   "payload": {
+    "title": "Terrain et rue",
+    "revision_id": "82f8bf18-337c-4c44-9aca-cf4802280364",
+    "result": {
+     "generator": "terralyo.greybox@1.0.0",
+     "seed": 42,
+     "assets": [
+      {
+       "asset_ref": "terrain-flat@1.0.0",
+       "sha256": "68d06a0aeab086ca604cfe7df2d85af1085c52312c7d3d99a0d0d4e72b1faea0",
+       "size_bytes": 1524,
+       "media_type": "model/gltf-binary"
+      },
+      {
+       "asset_ref": "road-straight@1.0.0",
+       "sha256": "45db6cba85faac13bbcbd178bb53a567371107ed777078c82f7785b13963348d",
+       "size_bytes": 3932,
+       "media_type": "model/gltf-binary"
+      }
+     ],
+     "triangles": 48,
+     "duration_ms": 28.0,
+     "external_cost": "0"
+    }
+   }
+  },
+  {
+   "schema_version": 1,
+   "event_id": "f3391156-dc1b-480c-8de1-c1cb8d0b014f",
+   "world_id": "344f7f50-5e95-4568-9edd-74f7e2727685",
+   "branch_id": "71c98198-355c-43f1-ae12-63e3f18826af",
+   "sequence": 6,
+   "occurred_at": "2026-12-12T12:53:15.018346Z",
+   "type": "task.started",
+   "run_id": "0703a6d1-6dca-4130-90cc-22ded9d26f6f",
+   "task_id": "079f4da7-a965-4e53-a938-7b448714c7c1",
+   "payload": {
+    "title": "Volumes des bâtiments",
+    "handler": "greybox.volumes",
+    "attempt": 1
+   }
+  },
+  {
+   "schema_version": 1,
+   "event_id": "1a643d09-3378-4024-b626-9d28bb77fb7b",
+   "world_id": "344f7f50-5e95-4568-9edd-74f7e2727685",
+   "branch_id": "71c98198-355c-43f1-ae12-63e3f18826af",
+   "sequence": 7,
+   "occurred_at": "2026-12-12T12:53:15.045243Z",
+   "type": "revision.committed",
+   "run_id": "0703a6d1-6dca-4130-90cc-22ded9d26f6f",
+   "task_id": "079f4da7-a965-4e53-a938-7b448714c7c1",
+   "payload": {
+    "base_revision": "82f8bf18-337c-4c44-9aca-cf4802280364",
+    "revision_id": "8593a61f-34ef-45fb-81e2-bc1405e7808a",
+    "stable_revision_id": null,
+    "operations": [
+     {
+      "op": "asset.bind",
+      "asset_ref": "building-volume@1.0.0",
+      "asset": {
+       "sha256": "db66c1fc0d9e6cf251de6b9048461a07ad0d1bc18c289bcf8ab32a23f2953261",
+       "size_bytes": 1520,
+       "media_type": "model/gltf-binary"
+      }
+     },
+     {
+      "op": "entity.upsert",
+      "entity": {
+       "entity_id": "building-001",
+       "parent_id": null,
+       "asset_ref": "building-volume@1.0.0",
+       "transform": {
+        "position_m": [
+         -12.78,
+         0.0,
+         -25.107
+        ],
+        "rotation_deg": [
+         0.0,
+         0.0,
+         0.0
+        ],
+        "scale": [
+         10.56,
+         7.93,
+         10.13
+        ]
+       },
+       "overrides": {},
+       "components": {
+        "label": "Bâtiment 001",
+        "dimensions_m": [
+         10.56,
+         7.93,
+         10.13
+        ]
+       },
+       "initial_state": {},
+       "chunk_id": "central"
+      }
+     },
+     {
+      "op": "entity.upsert",
+      "entity": {
+       "entity_id": "building-002",
+       "parent_id": null,
+       "asset_ref": "building-volume@1.0.0",
+       "transform": {
+        "position_m": [
+         -12.975,
+         0.0,
+         -1.652
+        ],
+        "rotation_deg": [
+         0.0,
+         0.0,
+         0.0
+        ],
+        "scale": [
+         10.95,
+         12.25,
+         13.38
+        ]
+       },
+       "overrides": {},
+       "components": {
+        "label": "Bâtiment 002",
+        "dimensions_m": [
+         10.95,
+         12.25,
+         13.38
+        ]
+       },
+       "initial_state": {},
+       "chunk_id": "central"
+      }
+     },
+     {
+      "op": "entity.upsert",
+      "entity": {
+       "entity_id": "building-003",
+       "parent_id": null,
+       "asset_ref": "building-volume@1.0.0",
+       "transform": {
+        "position_m": [
+         -12.345,
+         0.0,
+         24.021
+        ],
+        "rotation_deg": [
+         0.0,
+         0.0,
+         0.0
+        ],
+        "scale": [
+         9.69,
+         7.53,
+         10.15
+        ]
+       },
+       "overrides": {},
+       "components": {
+        "label": "Bâtiment 003",
+        "dimensions_m": [
+         9.69,
+         7.53,
+         10.15
+        ]
+       },
+       "initial_state": {},
+       "chunk_id": "central"
+      }
+     },
+     {
+      "op": "entity.upsert",
+      "entity": {
+       "entity_id": "building-004",
+       "parent_id": null,
+       "asset_ref": "building-volume@1.0.0",
+       "transform": {
+        "position_m": [
+         11.555,
+         0.0,
+         -13.82
+        ],
+        "rotation_deg": [
+         0.0,
+         0.0,
+         0.0
+        ],
+        "scale": [
+         8.11,
+         10.55,
+         10.99
+        ]
+       },
+       "overrides": {},
+       "components": {
+        "label": "Bâtiment 004",
+        "dimensions_m": [
+         8.11,
+         10.55,
+         10.99
+        ]
+       },
+       "initial_state": {},
+       "chunk_id": "central"
+      }
+     },
+     {
+      "op": "entity.upsert",
+      "entity": {
+       "entity_id": "building-005",
+       "parent_id": null,
+       "asset_ref": "building-volume@1.0.0",
+       "transform": {
+        "position_m": [
+         11.94,
+         0.0,
+         12.026
+        ],
+        "rotation_deg": [
+         0.0,
+         0.0,
+         0.0
+        ],
+        "scale": [
+         8.88,
+         11.67,
+         12.95
+        ]
+       },
+       "overrides": {},
+       "components": {
+        "label": "Bâtiment 005",
+        "dimensions_m": [
+         8.88,
+         11.67,
+         12.95
+        ]
+       },
+       "initial_state": {},
+       "chunk_id": "central"
+      }
+     }
+    ],
+    "reason": "Cinq volumes de bâtiments instanciés depuis un seul maillage partagé",
+    "playable": false,
+    "impact": {
+     "entities": [
+      "building-001",
+      "building-002",
+      "building-003",
+      "building-004",
+      "building-005"
+     ],
+     "aabb": {
+      "min": [
+       -18.45,
+       0.0,
+       -30.172
+      ],
+      "max": [
+       16.38,
+       12.25,
+       29.096
+      ]
+     },
+     "chunks": [
+      "central"
+     ]
+    }
+   }
+  },
+  {
+   "schema_version": 1,
+   "event_id": "2d76d9ed-68bb-4705-b04d-870a6b84ee02",
+   "world_id": "344f7f50-5e95-4568-9edd-74f7e2727685",
+   "branch_id": "71c98198-355c-43f1-ae12-63e3f18826af",
+   "sequence": 8,
+   "occurred_at": "2026-12-12T12:53:15.051516Z",
+   "type": "task.completed",
+   "run_id": "0703a6d1-6dca-4130-90cc-22ded9d26f6f",
+   "task_id": "079f4da7-a965-4e53-a938-7b448714c7c1",
+   "payload": {
+    "title": "Volumes des bâtiments",
+    "revision_id": "8593a61f-34ef-45fb-81e2-bc1405e7808a",
+    "result": {
+     "generator": "terralyo.greybox@1.0.0",
+     "seed": 42,
+     "assets": [
+      {
+       "asset_ref": "building-volume@1.0.0",
+       "sha256": "db66c1fc0d9e6cf251de6b9048461a07ad0d1bc18c289bcf8ab32a23f2953261",
+       "size_bytes": 1520,
+       "media_type": "model/gltf-binary"
+      }
+     ],
+     "triangles": 12,
+     "duration_ms": 11.8,
+     "external_cost": "0"
+    }
+   }
+  },
+  {
+   "schema_version": 1,
+   "event_id": "4070900f-2a22-4b80-9010-e9d7446ff1ae",
+   "world_id": "344f7f50-5e95-4568-9edd-74f7e2727685",
+   "branch_id": "71c98198-355c-43f1-ae12-63e3f18826af",
+   "sequence": 9,
+   "occurred_at": "2026-12-12T12:53:15.080356Z",
+   "type": "task.started",
+   "run_id": "0703a6d1-6dca-4130-90cc-22ded9d26f6f",
+   "task_id": "f28b4331-a82d-4d6c-9759-04edb8ffafee",
+   "payload": {
+    "title": "Toitures",
+    "handler": "greybox.roofs",
+    "attempt": 1
+   }
+  },
+  {
+   "schema_version": 1,
+   "event_id": "c10f18fb-d495-4868-a719-3b72bcdb20f8",
+   "world_id": "344f7f50-5e95-4568-9edd-74f7e2727685",
+   "branch_id": "71c98198-355c-43f1-ae12-63e3f18826af",
+   "sequence": 10,
+   "occurred_at": "2026-12-12T12:53:15.109540Z",
+   "type": "revision.committed",
+   "run_id": "0703a6d1-6dca-4130-90cc-22ded9d26f6f",
+   "task_id": "f28b4331-a82d-4d6c-9759-04edb8ffafee",
+   "payload": {
+    "base_revision": "8593a61f-34ef-45fb-81e2-bc1405e7808a",
+    "revision_id": "6c21df45-98c4-4af3-b62e-65a1d767d799",
+    "stable_revision_id": null,
+    "operations": [
+     {
+      "op": "asset.bind",
+      "asset_ref": "roof-gable@1.0.0",
+      "asset": {
+       "sha256": "91c60a1751c92a980523358bcaf106c1971950475bb93909545360e993b12626",
+       "size_bytes": 1244,
+       "media_type": "model/gltf-binary"
+      }
+     },
+     {
+      "op": "entity.upsert",
+      "entity": {
+       "entity_id": "roof-001",
+       "parent_id": "building-001",
+       "asset_ref": "roof-gable@1.0.0",
+       "transform": {
+        "position_m": [
+         0.0,
+         1.0,
+         0.0
+        ],
+        "rotation_deg": [
+         0.0,
+         0.0,
+         0.0
+        ],
+        "scale": [
+         1.04,
+         0.4666,
+         1.04
+        ]
+       },
+       "overrides": {},
+       "components": {
+        "label": "Toiture 001",
+        "roof": {
+         "type": "gable",
+         "height_m": 3.7
+        }
+       },
+       "initial_state": {},
+       "chunk_id": "central"
+      }
+     },
+     {
+      "op": "entity.upsert",
+      "entity": {
+       "entity_id": "roof-002",
+       "parent_id": "building-002",
+       "asset_ref": "roof-gable@1.0.0",
+       "transform": {
+        "position_m": [
+         0.0,
+         1.0,
+         0.0
+        ],
+        "rotation_deg": [
+         0.0,
+         0.0,
+         0.0
+        ],
+        "scale": [
+         1.04,
+         0.3127,
+         1.04
+        ]
+       },
+       "overrides": {},
+       "components": {
+        "label": "Toiture 002",
+        "roof": {
+         "type": "gable",
+         "height_m": 3.83
+        }
+       },
+       "initial_state": {},
+       "chunk_id": "central"
+      }
+     },
+     {
+      "op": "entity.upsert",
+      "entity": {
+       "entity_id": "roof-003",
+       "parent_id": "building-003",
+       "asset_ref": "roof-gable@1.0.0",
+       "transform": {
+        "position_m": [
+         0.0,
+         1.0,
+         0.0
+        ],
+        "rotation_deg": [
+         0.0,
+         0.0,
+         0.0
+        ],
+        "scale": [
+         1.04,
+         0.4502,
+         1.04
+        ]
+       },
+       "overrides": {},
+       "components": {
+        "label": "Toiture 003",
+        "roof": {
+         "type": "gable",
+         "height_m": 3.39
+        }
+       },
+       "initial_state": {},
+       "chunk_id": "central"
+      }
+     },
+     {
+      "op": "entity.upsert",
+      "entity": {
+       "entity_id": "roof-004",
+       "parent_id": "building-004",
+       "asset_ref": "roof-gable@1.0.0",
+       "transform": {
+        "position_m": [
+         0.0,
+         1.0,
+         0.0
+        ],
+        "rotation_deg": [
+         0.0,
+         0.0,
+         0.0
+        ],
+        "scale": [
+         1.04,
+         0.2692,
+         1.04
+        ]
+       },
+       "overrides": {},
+       "components": {
+        "label": "Toiture 004",
+        "roof": {
+         "type": "gable",
+         "height_m": 2.84
+        }
+       },
+       "initial_state": {},
+       "chunk_id": "central"
+      }
+     },
+     {
+      "op": "entity.upsert",
+      "entity": {
+       "entity_id": "roof-005",
+       "parent_id": "building-005",
+       "asset_ref": "roof-gable@1.0.0",
+       "transform": {
+        "position_m": [
+         0.0,
+         1.0,
+         0.0
+        ],
+        "rotation_deg": [
+         0.0,
+         0.0,
+         0.0
+        ],
+        "scale": [
+         1.04,
+         0.2665,
+         1.04
+        ]
+       },
+       "overrides": {},
+       "components": {
+        "label": "Toiture 005",
+        "roof": {
+         "type": "gable",
+         "height_m": 3.11
+        }
+       },
+       "initial_state": {},
+       "chunk_id": "central"
+      }
+     }
+    ],
+    "reason": "Toitures à deux pans ajoutées comme composants enfants des cinq bâtiments",
+    "playable": false,
+    "impact": {
+     "entities": [
+      "roof-001",
+      "roof-002",
+      "roof-003",
+      "roof-004",
+      "roof-005"
+     ],
+     "aabb": {
+      "min": [
+       -18.45,
+       0.0,
+       -30.172
+      ],
+      "max": [
+       16.38,
+       16.25,
+       29.096
+      ]
+     },
+     "chunks": [
+      "central"
+     ]
+    }
+   }
+  },
+  {
+   "schema_version": 1,
+   "event_id": "7223abff-0135-4b79-93d4-8ad6af4cfd11",
+   "world_id": "344f7f50-5e95-4568-9edd-74f7e2727685",
+   "branch_id": "71c98198-355c-43f1-ae12-63e3f18826af",
+   "sequence": 11,
+   "occurred_at": "2026-12-12T12:53:15.113832Z",
+   "type": "task.completed",
+   "run_id": "0703a6d1-6dca-4130-90cc-22ded9d26f6f",
+   "task_id": "f28b4331-a82d-4d6c-9759-04edb8ffafee",
+   "payload": {
+    "title": "Toitures",
+    "revision_id": "6c21df45-98c4-4af3-b62e-65a1d767d799",
+    "result": {
+     "generator": "terralyo.greybox@1.0.0",
+     "seed": 42,
+     "assets": [
+      {
+       "asset_ref": "roof-gable@1.0.0",
+       "sha256": "91c60a1751c92a980523358bcaf106c1971950475bb93909545360e993b12626",
+       "size_bytes": 1244,
+       "media_type": "model/gltf-binary"
+      }
+     ],
+     "triangles": 6,
+     "duration_ms": 11.4,
+     "external_cost": "0"
+    }
+   }
+  },
+  {
+   "schema_version": 1,
+   "event_id": "6f126acc-2f84-4405-8ea7-cca6853cb9f2",
+   "world_id": "344f7f50-5e95-4568-9edd-74f7e2727685",
+   "branch_id": "71c98198-355c-43f1-ae12-63e3f18826af",
+   "sequence": 12,
+   "occurred_at": "2026-12-12T12:53:15.152210Z",
+   "type": "task.started",
+   "run_id": "0703a6d1-6dca-4130-90cc-22ded9d26f6f",
+   "task_id": "bc22020d-ffff-4705-a47b-9232573c31c8",
+   "payload": {
+    "title": "Variante d'enduit",
+    "handler": "greybox.facade_variant",
+    "attempt": 1
+   }
+  },
+  {
+   "schema_version": 1,
+   "event_id": "651cb418-0c3a-4d6e-a150-0dd13910eb81",
+   "world_id": "344f7f50-5e95-4568-9edd-74f7e2727685",
+   "branch_id": "71c98198-355c-43f1-ae12-63e3f18826af",
+   "sequence": 13,
+   "occurred_at": "2026-12-12T12:53:15.185689Z",
+   "type": "revision.committed",
+   "run_id": "0703a6d1-6dca-4130-90cc-22ded9d26f6f",
+   "task_id": "bc22020d-ffff-4705-a47b-9232573c31c8",
+   "payload": {
+    "base_revision": "6c21df45-98c4-4af3-b62e-65a1d767d799",
+    "revision_id": "5a1ae0ac-be62-42bf-be2b-4dce9a445ff9",
+    "stable_revision_id": null,
+    "operations": [
+     {
+      "op": "asset.bind",
+      "asset_ref": "building-volume-ochre@1.0.0",
+      "asset": {
+       "sha256": "6511c74ee5257a0f625f44fbd3b7feec6cadbf8e970a01152a0348c253e74a7b",
+       "size_bytes": 1520,
+       "media_type": "model/gltf-binary"
+      }
+     },
+     {
+      "op": "entity.upsert",
+      "entity": {
+       "entity_id": "building-003",
+       "parent_id": null,
+       "asset_ref": "building-volume-ochre@1.0.0",
+       "transform": {
+        "position_m": [
+         -12.345,
+         0.0,
+         24.021
+        ],
+        "rotation_deg": [
+         0.0,
+         0.0,
+         0.0
+        ],
+        "scale": [
+         9.69,
+         7.53,
+         10.15
+        ]
+       },
+       "overrides": {},
+       "components": {
+        "label": "Bâtiment 003",
+        "dimensions_m": [
+         9.69,
+         7.53,
+         10.15
+        ]
+       },
+       "initial_state": {},
+       "chunk_id": "central"
+      }
+     }
+    ],
+    "reason": "Enduit ocre appliqué au building-003 ; les quatre autres inchangés",
+    "playable": false,
+    "impact": {
+     "entities": [
+      "building-003"
+     ],
+     "aabb": {
+      "min": [
+       -17.19,
+       0.0,
+       18.946
+      ],
+      "max": [
+       -7.500000000000001,
+       11.530000000000001,
+       29.096
+      ]
+     },
+     "chunks": [
+      "central"
+     ]
+    }
+   }
+  },
+  {
+   "schema_version": 1,
+   "event_id": "35a767f5-ee31-4311-a06b-a83d26c6518e",
+   "world_id": "344f7f50-5e95-4568-9edd-74f7e2727685",
+   "branch_id": "71c98198-355c-43f1-ae12-63e3f18826af",
+   "sequence": 14,
+   "occurred_at": "2026-12-12T12:53:15.188288Z",
+   "type": "task.completed",
+   "run_id": "0703a6d1-6dca-4130-90cc-22ded9d26f6f",
+   "task_id": "bc22020d-ffff-4705-a47b-9232573c31c8",
+   "payload": {
+    "title": "Variante d'enduit",
+    "revision_id": "5a1ae0ac-be62-42bf-be2b-4dce9a445ff9",
+    "result": {
+     "generator": "terralyo.greybox@1.0.0",
+     "seed": 42,
+     "assets": [
+      {
+       "asset_ref": "building-volume-ochre@1.0.0",
+       "sha256": "6511c74ee5257a0f625f44fbd3b7feec6cadbf8e970a01152a0348c253e74a7b",
+       "size_bytes": 1520,
+       "media_type": "model/gltf-binary"
+      }
+     ],
+     "triangles": 12,
+     "duration_ms": 12.7,
+     "external_cost": "0"
+    }
+   }
+  },
+  {
+   "schema_version": 1,
+   "event_id": "86adfc48-c2e9-48e2-849e-6936cc8e68ce",
+   "world_id": "344f7f50-5e95-4568-9edd-74f7e2727685",
+   "branch_id": "71c98198-355c-43f1-ae12-63e3f18826af",
+   "sequence": 15,
+   "occurred_at": "2026-12-12T12:53:15.210463Z",
+   "type": "run.completed",
+   "run_id": "0703a6d1-6dca-4130-90cc-22ded9d26f6f",
+   "task_id": null,
+   "payload": {
+    "status": "succeeded",
+    "work_head": "5a1ae0ac-be62-42bf-be2b-4dce9a445ff9",
+    "stable_head": null,
+    "accepted_weight": 8,
+    "total_weight": 8,
+    "external_cost": {
+     "currency": "USD",
+     "computed": "0",
+     "reserved": "0",
+     "unknown": false
+    }
+   }
+  }
+ ],
+ "final": {
+  "schema_version": 1,
+  "world_id": "344f7f50-5e95-4568-9edd-74f7e2727685",
+  "branch_id": "71c98198-355c-43f1-ae12-63e3f18826af",
+  "revision_id": "5a1ae0ac-be62-42bf-be2b-4dce9a445ff9",
+  "stable_revision_id": null,
+  "event_watermark": 15,
+  "entities": [
+   {
+    "entity_id": "building-001",
+    "parent_id": null,
+    "asset_ref": "building-volume@1.0.0",
+    "transform": {
+     "position_m": [
+      -12.78,
+      0.0,
+      -25.107
+     ],
+     "rotation_deg": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      10.56,
+      7.93,
+      10.13
+     ]
+    },
+    "overrides": {},
+    "components": {
+     "label": "Bâtiment 001",
+     "dimensions_m": [
+      10.56,
+      7.93,
+      10.13
+     ]
+    },
+    "initial_state": {},
+    "chunk_id": "central"
+   },
+   {
+    "entity_id": "building-002",
+    "parent_id": null,
+    "asset_ref": "building-volume@1.0.0",
+    "transform": {
+     "position_m": [
+      -12.975,
+      0.0,
+      -1.652
+     ],
+     "rotation_deg": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      10.95,
+      12.25,
+      13.38
+     ]
+    },
+    "overrides": {},
+    "components": {
+     "label": "Bâtiment 002",
+     "dimensions_m": [
+      10.95,
+      12.25,
+      13.38
+     ]
+    },
+    "initial_state": {},
+    "chunk_id": "central"
+   },
+   {
+    "entity_id": "building-003",
+    "parent_id": null,
+    "asset_ref": "building-volume-ochre@1.0.0",
+    "transform": {
+     "position_m": [
+      -12.345,
+      0.0,
+      24.021
+     ],
+     "rotation_deg": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      9.69,
+      7.53,
+      10.15
+     ]
+    },
+    "overrides": {},
+    "components": {
+     "label": "Bâtiment 003",
+     "dimensions_m": [
+      9.69,
+      7.53,
+      10.15
+     ]
+    },
+    "initial_state": {},
+    "chunk_id": "central"
+   },
+   {
+    "entity_id": "building-004",
+    "parent_id": null,
+    "asset_ref": "building-volume@1.0.0",
+    "transform": {
+     "position_m": [
+      11.555,
+      0.0,
+      -13.82
+     ],
+     "rotation_deg": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      8.11,
+      10.55,
+      10.99
+     ]
+    },
+    "overrides": {},
+    "components": {
+     "label": "Bâtiment 004",
+     "dimensions_m": [
+      8.11,
+      10.55,
+      10.99
+     ]
+    },
+    "initial_state": {},
+    "chunk_id": "central"
+   },
+   {
+    "entity_id": "building-005",
+    "parent_id": null,
+    "asset_ref": "building-volume@1.0.0",
+    "transform": {
+     "position_m": [
+      11.94,
+      0.0,
+      12.026
+     ],
+     "rotation_deg": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      8.88,
+      11.67,
+      12.95
+     ]
+    },
+    "overrides": {},
+    "components": {
+     "label": "Bâtiment 005",
+     "dimensions_m": [
+      8.88,
+      11.67,
+      12.95
+     ]
+    },
+    "initial_state": {},
+    "chunk_id": "central"
+   },
+   {
+    "entity_id": "road-main",
+    "parent_id": null,
+    "asset_ref": "road-straight@1.0.0",
+    "transform": {
+     "position_m": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "rotation_deg": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      1.0,
+      1.0,
+      1.0
+     ]
+    },
+    "overrides": {},
+    "components": {
+     "label": "Rue principale",
+     "road": {
+      "width_m": 8.0
+     }
+    },
+    "initial_state": {},
+    "chunk_id": "central"
+   },
+   {
+    "entity_id": "roof-001",
+    "parent_id": "building-001",
+    "asset_ref": "roof-gable@1.0.0",
+    "transform": {
+     "position_m": [
+      0.0,
+      1.0,
+      0.0
+     ],
+     "rotation_deg": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      1.04,
+      0.4666,
+      1.04
+     ]
+    },
+    "overrides": {},
+    "components": {
+     "label": "Toiture 001",
+     "roof": {
+      "type": "gable",
+      "height_m": 3.7
+     }
+    },
+    "initial_state": {},
+    "chunk_id": "central"
+   },
+   {
+    "entity_id": "roof-002",
+    "parent_id": "building-002",
+    "asset_ref": "roof-gable@1.0.0",
+    "transform": {
+     "position_m": [
+      0.0,
+      1.0,
+      0.0
+     ],
+     "rotation_deg": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      1.04,
+      0.3127,
+      1.04
+     ]
+    },
+    "overrides": {},
+    "components": {
+     "label": "Toiture 002",
+     "roof": {
+      "type": "gable",
+      "height_m": 3.83
+     }
+    },
+    "initial_state": {},
+    "chunk_id": "central"
+   },
+   {
+    "entity_id": "roof-003",
+    "parent_id": "building-003",
+    "asset_ref": "roof-gable@1.0.0",
+    "transform": {
+     "position_m": [
+      0.0,
+      1.0,
+      0.0
+     ],
+     "rotation_deg": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      1.04,
+      0.4502,
+      1.04
+     ]
+    },
+    "overrides": {},
+    "components": {
+     "label": "Toiture 003",
+     "roof": {
+      "type": "gable",
+      "height_m": 3.39
+     }
+    },
+    "initial_state": {},
+    "chunk_id": "central"
+   },
+   {
+    "entity_id": "roof-004",
+    "parent_id": "building-004",
+    "asset_ref": "roof-gable@1.0.0",
+    "transform": {
+     "position_m": [
+      0.0,
+      1.0,
+      0.0
+     ],
+     "rotation_deg": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      1.04,
+      0.2692,
+      1.04
+     ]
+    },
+    "overrides": {},
+    "components": {
+     "label": "Toiture 004",
+     "roof": {
+      "type": "gable",
+      "height_m": 2.84
+     }
+    },
+    "initial_state": {},
+    "chunk_id": "central"
+   },
+   {
+    "entity_id": "roof-005",
+    "parent_id": "building-005",
+    "asset_ref": "roof-gable@1.0.0",
+    "transform": {
+     "position_m": [
+      0.0,
+      1.0,
+      0.0
+     ],
+     "rotation_deg": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      1.04,
+      0.2665,
+      1.04
+     ]
+    },
+    "overrides": {},
+    "components": {
+     "label": "Toiture 005",
+     "roof": {
+      "type": "gable",
+      "height_m": 3.11
+     }
+    },
+    "initial_state": {},
+    "chunk_id": "central"
+   },
+   {
+    "entity_id": "terrain",
+    "parent_id": null,
+    "asset_ref": "terrain-flat@1.0.0",
+    "transform": {
+     "position_m": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "rotation_deg": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      1.0,
+      1.0,
+      1.0
+     ]
+    },
+    "overrides": {},
+    "components": {
+     "collision": {
+      "shape": "mesh"
+     },
+     "label": "Terrain"
+    },
+    "initial_state": {},
+    "chunk_id": "central"
+   }
+  ],
+  "assets": {
+   "terrain-flat@1.0.0": {
+    "sha256": "68d06a0aeab086ca604cfe7df2d85af1085c52312c7d3d99a0d0d4e72b1faea0",
+    "size_bytes": 1524,
+    "media_type": "model/gltf-binary"
+   },
+   "road-straight@1.0.0": {
+    "sha256": "45db6cba85faac13bbcbd178bb53a567371107ed777078c82f7785b13963348d",
+    "size_bytes": 3932,
+    "media_type": "model/gltf-binary"
+   },
+   "building-volume@1.0.0": {
+    "sha256": "db66c1fc0d9e6cf251de6b9048461a07ad0d1bc18c289bcf8ab32a23f2953261",
+    "size_bytes": 1520,
+    "media_type": "model/gltf-binary"
+   },
+   "roof-gable@1.0.0": {
+    "sha256": "91c60a1751c92a980523358bcaf106c1971950475bb93909545360e993b12626",
+    "size_bytes": 1244,
+    "media_type": "model/gltf-binary"
+   },
+   "building-volume-ochre@1.0.0": {
+    "sha256": "6511c74ee5257a0f625f44fbd3b7feec6cadbf8e970a01152a0348c253e74a7b",
+    "size_bytes": 1520,
+    "media_type": "model/gltf-binary"
+   }
+  },
+  "environment": {
+   "sun": {
+    "azimuth_deg": 220.0,
+    "elevation_deg": 38.0
+   },
+   "sky": "clear",
+   "time_of_day": "afternoon",
+   "seed": 42
+  },
+  "playable": false,
+  "provenance": {
+   "mode": "synthetic_fixture",
+   "generator": "terralyo.greybox@1.0.0",
+   "photorealistic": false,
+   "geographic_fidelity": "fictional",
+   "note": "M1 : volumes procéduraux déterministes ; le prompt n'est pas encore interprété."
+  }
+ }
+}

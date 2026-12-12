@@ -1,0 +1,252 @@
+openapi: 3.1.0
+info:
+  title: World Factory API — initial development contract
+  version: 0.1.0
+servers:
+  - url: /api/v1
+security:
+  - sessionCookie: []
+paths:
+  /worlds:
+    post:
+      operationId: createWorld
+      parameters: [{ $ref: '#/components/parameters/IdempotencyKey' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: './create-world.schema.json' }
+      responses:
+        '202': { $ref: '#/components/responses/Accepted' }
+        '409': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+    get:
+      operationId: listWorlds
+      responses:
+        '200': { description: Authorized worlds, paginated }
+  /geocode:
+    post:
+      operationId: geocode
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [address]
+              properties:
+                address: { type: string, maxLength: 500 }
+                country: { type: string }
+      responses:
+        '200': { description: Candidates, source and precision; no implicit selection }
+        '429': { $ref: '#/components/responses/Error' }
+  /worlds/{world_id}/branches/{branch_id}/snapshot:
+    parameters:
+      - { $ref: '#/components/parameters/WorldId' }
+      - { $ref: '#/components/parameters/BranchId' }
+    get:
+      operationId: getSnapshot
+      parameters:
+        - { name: revision, in: query, schema: { type: string } }
+      responses:
+        '200':
+          description: Snapshot and consistent watermark
+          content:
+            application/json:
+              schema: { $ref: './snapshot.schema.json' }
+        '404': { $ref: '#/components/responses/Error' }
+  /worlds/{world_id}/branches/{branch_id}/events:
+    parameters:
+      - { $ref: '#/components/parameters/WorldId' }
+      - { $ref: '#/components/parameters/BranchId' }
+    get:
+      operationId: streamEvents
+      parameters:
+        - { name: after, in: query, schema: { type: integer, minimum: 0 } }
+        - { name: Last-Event-ID, in: header, schema: { type: string } }
+      responses:
+        '200':
+          description: Durable events, id equals sequence, event world; control resync_required without durable id
+          content:
+            text/event-stream:
+              schema: { type: string }
+  /worlds/{world_id}/branches/{branch_id}/revisions:
+    parameters:
+      - { $ref: '#/components/parameters/WorldId' }
+      - { $ref: '#/components/parameters/BranchId' }
+    get:
+      operationId: listRevisions
+      responses:
+        '200': { description: Authorized revision metadata and previews, paginated }
+  /worlds/{world_id}/branches/{branch_id}/edits:
+    parameters:
+      - { $ref: '#/components/parameters/WorldId' }
+      - { $ref: '#/components/parameters/BranchId' }
+      - { $ref: '#/components/parameters/IdempotencyKey' }
+    post:
+      operationId: editWorld
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: './edit-request.schema.json' }
+      responses:
+        '202': { $ref: '#/components/responses/Accepted' }
+        '409': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+  /worlds/{world_id}/branches/{branch_id}/fork:
+    parameters:
+      - { $ref: '#/components/parameters/WorldId' }
+      - { $ref: '#/components/parameters/BranchId' }
+      - { $ref: '#/components/parameters/IdempotencyKey' }
+    post:
+      operationId: forkWorld
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [revision_id, name]
+              properties:
+                revision_id: { type: string }
+                name: { type: string }
+      responses:
+        '201': { description: New world and branch references }
+  /runs/{run_id}:
+    parameters:
+      - { $ref: '#/components/parameters/RunId' }
+    get:
+      operationId: getRun
+      responses:
+        '200': { description: Run state, plan, heartbeat, checkpoints and blockers }
+  /runs/{run_id}/commands:
+    parameters:
+      - { $ref: '#/components/parameters/RunId' }
+      - { $ref: '#/components/parameters/IdempotencyKey' }
+    post:
+      operationId: commandRun
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [command]
+              properties:
+                command: { enum: [pause, resume, cancel] }
+      responses:
+        '202': { description: Command persisted; cooperative transition }
+        '409': { $ref: '#/components/responses/Error' }
+  /runs/{run_id}/costs:
+    parameters:
+      - { $ref: '#/components/parameters/RunId' }
+    get:
+      operationId: getRunCosts
+      responses:
+        '200': { description: Decimal strings, currency, calculated/reserved/billed/unknown and breakdown }
+  /assets:
+    get:
+      operationId: listAssets
+      parameters:
+        - { name: query, in: query, schema: { type: string } }
+        - { name: category, in: query, schema: { type: string } }
+        - { name: cursor, in: query, schema: { type: string } }
+      responses:
+        '200': { description: Authorized reusable asset versions }
+  /assets/{asset_id}/versions/{version}:
+    parameters:
+      - { name: asset_id, in: path, required: true, schema: { type: string } }
+      - { name: version, in: path, required: true, schema: { type: string } }
+    get:
+      operationId: getAssetVersion
+      responses:
+        '200': { description: Authorized manifest, immutable version }
+        '404': { $ref: '#/components/responses/Error' }
+  /blobs/{sha256}:
+    parameters:
+      - { name: sha256, in: path, required: true, schema: { type: string, pattern: '^[0-9a-f]{64}$' } }
+    get:
+      operationId: getBlob
+      responses:
+        '200': { description: Authorized bytes, verified MIME }
+        '206': { description: Authorized byte range }
+        '404': { $ref: '#/components/responses/Error' }
+  /workers/claim:
+    post:
+      operationId: claimTask
+      security: [{ workerBearer: [] }]
+      responses:
+        '200': { description: Task with scoped input refs, lease and fencing token }
+        '204': { description: No compatible task }
+  /workers/tasks/{task_id}/heartbeat:
+    parameters:
+      - { name: task_id, in: path, required: true, schema: { type: string } }
+    post:
+      operationId: heartbeatTask
+      security: [{ workerBearer: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [fence]
+              properties:
+                fence: { type: integer, minimum: 1 }
+      responses:
+        '200': { description: Lease renewed or cancel requested }
+        '409': { $ref: '#/components/responses/Error' }
+  /workers/tasks/{task_id}/result:
+    parameters:
+      - { name: task_id, in: path, required: true, schema: { type: string } }
+    post:
+      operationId: submitTaskResult
+      security: [{ workerBearer: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [fence, status, artifacts]
+              properties:
+                fence: { type: integer, minimum: 1 }
+                status: { enum: [succeeded, failed, blocked] }
+                artifacts: { type: array, items: { type: object } }
+      responses:
+        '202': { description: Result staged for validation, not automatically committed }
+        '409': { $ref: '#/components/responses/Error' }
+components:
+  securitySchemes:
+    sessionCookie: { type: apiKey, in: cookie, name: wf_session }
+    workerBearer: { type: http, scheme: bearer }
+  parameters:
+    IdempotencyKey: { name: Idempotency-Key, in: header, required: true, schema: { type: string, minLength: 1 } }
+    WorldId: { name: world_id, in: path, required: true, schema: { type: string } }
+    BranchId: { name: branch_id, in: path, required: true, schema: { type: string } }
+    RunId: { name: run_id, in: path, required: true, schema: { type: string } }
+  responses:
+    Accepted:
+      description: Durable run accepted, not completed
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [world_id, branch_id, run_id]
+            properties:
+              world_id: { type: string }
+              branch_id: { type: string }
+              run_id: { type: string }
+    Error:
+      description: Structured error, no secret or inaccessible resource disclosure
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [code, message, request_id]
+            properties:
+              code: { type: string }
+              message: { type: string }
+              request_id: { type: string }
+              details: { type: object }

@@ -1,0 +1,215 @@
+"""Deterministic greybox generator for the M1 live-build fixture.
+
+Not photorealistic, not geographic: a fictional 100×100 m block with terrain,
+a road with sidewalks, five building volumes, their gable roofs and one
+appearance variant. Output depends only on the seed. Each stage returns the
+GLB assets it needs plus the typed operations of one revision.
+"""
+
+import random
+from dataclasses import dataclass
+
+from app.domain.worldfactory.generators.glb import Material, MeshBuilder
+
+GENERATOR_ID = "terralyo.greybox"
+GENERATOR_VERSION = "1.0.0"
+WORLD_SIZE_M = 100.0
+ROAD_WIDTH_M = 8.0
+SIDEWALK_WIDTH_M = 2.5
+CHUNK = "central"
+
+GRASS = Material((0.36, 0.42, 0.30, 1.0), roughness=0.95, name="ground-grass")
+ASPHALT = Material((0.16, 0.16, 0.17, 1.0), roughness=0.85, name="road-asphalt")
+CONCRETE = Material((0.62, 0.61, 0.58, 1.0), roughness=0.9, name="sidewalk-concrete")
+NEUTRAL = Material((0.70, 0.70, 0.68, 1.0), roughness=0.9, name="greybox-neutral")
+ROOF = Material((0.45, 0.27, 0.22, 1.0), roughness=0.8, name="roof-terracotta")
+OCHRE = Material((0.78, 0.53, 0.26, 1.0), roughness=0.85, name="render-ochre")
+
+
+@dataclass(frozen=True)
+class AssetSpec:
+    asset_ref: str
+    data: bytes
+    media_type: str = "model/gltf-binary"
+
+
+@dataclass(frozen=True)
+class Stage:
+    assets: list[AssetSpec]
+    # Operations without asset.bind (added by the handler once blobs exist).
+    operations: list[dict]
+    reason: str
+    entity_ids: list[str]
+    aabb: dict | None
+
+
+@dataclass(frozen=True)
+class Building:
+    entity_id: str
+    x: float
+    z: float
+    width: float
+    depth: float
+    height: float
+    roof_height: float
+
+
+def _ref(name: str) -> str:
+    return f"{name}@{GENERATOR_VERSION}"
+
+
+def entity(entity_id: str, asset_ref: str, position: tuple[float, float, float],
+           scale: tuple[float, float, float] = (1.0, 1.0, 1.0), *, parent_id: str | None = None,
+           components: dict | None = None) -> dict:
+    return {
+        "entity_id": entity_id,
+        "parent_id": parent_id,
+        "asset_ref": asset_ref,
+        "transform": {
+            "position_m": [round(v, 4) for v in position],
+            "rotation_deg": [0.0, 0.0, 0.0],
+            "scale": [round(v, 4) for v in scale],
+        },
+        "overrides": {},
+        "components": components or {},
+        "initial_state": {},
+        "chunk_id": CHUNK,
+    }
+
+
+def layout(seed: int) -> list[Building]:
+    """Five buildings on both sides of a north–south road, deterministic."""
+    rng = random.Random(seed)
+    edge = ROAD_WIDTH_M / 2 + SIDEWALK_WIDTH_M + 1.0
+    slots = [(-1, -24.0), (-1, 0.0), (-1, 24.0), (1, -14.0), (1, 14.0)]
+    buildings = []
+    for i, (side, z) in enumerate(slots, start=1):
+        width = round(rng.uniform(8.0, 12.0), 2)
+        depth = round(rng.uniform(10.0, 15.0), 2)
+        height = round(rng.uniform(6.0, 13.0), 2)
+        x = side * (edge + width / 2)
+        buildings.append(Building(
+            entity_id=f"building-{i:03d}", x=round(x, 3), z=round(z + rng.uniform(-2, 2), 3),
+            width=width, depth=depth, height=height,
+            roof_height=round(min(4.0, width * 0.35), 2),
+        ))
+    return buildings
+
+
+def _unit_box(material: Material) -> bytes:
+    builder = MeshBuilder()
+    builder.add_box((0.0, 0.5, 0.0), (1.0, 1.0, 1.0), material, "volume")
+    return builder.to_glb()
+
+
+def stage_terrain(seed: int) -> Stage:
+    half = WORLD_SIZE_M / 2
+    ground = MeshBuilder()
+    ground.add_box((0.0, -0.25, 0.0), (WORLD_SIZE_M, 0.5, WORLD_SIZE_M), GRASS, "ground")
+    road = MeshBuilder()
+    road.add_box((0.0, 0.01, 0.0), (ROAD_WIDTH_M, 0.02, WORLD_SIZE_M), ASPHALT, "carriageway")
+    offset = ROAD_WIDTH_M / 2 + SIDEWALK_WIDTH_M / 2
+    for side in (-1, 1):
+        road.add_box((side * offset, 0.075, 0.0), (SIDEWALK_WIDTH_M, 0.15, WORLD_SIZE_M),
+                     CONCRETE, "sidewalk")
+    operations = [
+        {"op": "environment.set", "environment": {
+            "sun": {"azimuth_deg": 220.0, "elevation_deg": 38.0},
+            "sky": "clear", "time_of_day": "afternoon", "seed": seed,
+        }},
+        {"op": "entity.upsert", "entity": entity(
+            "terrain", _ref("terrain-flat"), (0.0, 0.0, 0.0),
+            components={"collision": {"shape": "mesh"}, "label": "Terrain"})},
+        {"op": "entity.upsert", "entity": entity(
+            "road-main", _ref("road-straight"), (0.0, 0.0, 0.0),
+            components={"label": "Rue principale", "road": {"width_m": ROAD_WIDTH_M}})},
+    ]
+    return Stage(
+        assets=[AssetSpec(_ref("terrain-flat"), ground.to_glb()),
+                AssetSpec(_ref("road-straight"), road.to_glb())],
+        operations=operations,
+        reason="Terrain plat 100×100 m et rue avec trottoirs générés",
+        entity_ids=["terrain", "road-main"],
+        aabb={"min": [-half, -0.5, -half], "max": [half, 0.2, half]},
+    )
+
+
+def stage_volumes(seed: int) -> Stage:
+    buildings = layout(seed)
+    operations = [
+        {"op": "entity.upsert", "entity": entity(
+            b.entity_id, _ref("building-volume"), (b.x, 0.0, b.z), (b.width, b.height, b.depth),
+            components={"label": f"Bâtiment {b.entity_id[-3:]}",
+                        "dimensions_m": [b.width, b.height, b.depth]})}
+        for b in buildings
+    ]
+    return Stage(
+        assets=[AssetSpec(_ref("building-volume"), _unit_box(NEUTRAL))],
+        operations=operations,
+        reason="Cinq volumes de bâtiments instanciés depuis un seul maillage partagé",
+        entity_ids=[b.entity_id for b in buildings],
+        aabb=_aabb(buildings),
+    )
+
+
+def stage_roofs(seed: int) -> Stage:
+    buildings = layout(seed)
+    roof = MeshBuilder()
+    roof.add_gable_roof((0.0, 0.0, 0.0), 1.0, 1.0, 1.0, ROOF, "gable")
+    operations = []
+    for b in buildings:
+        # Child of the building: local units are relative to the unit volume
+        # scaled by the parent (width, height, depth).
+        operations.append({"op": "entity.upsert", "entity": entity(
+            f"roof-{b.entity_id[-3:]}", _ref("roof-gable"), (0.0, 1.0, 0.0),
+            (1.04, b.roof_height / b.height, 1.04), parent_id=b.entity_id,
+            components={"label": f"Toiture {b.entity_id[-3:]}",
+                        "roof": {"type": "gable", "height_m": b.roof_height}})})
+    return Stage(
+        assets=[AssetSpec(_ref("roof-gable"), roof.to_glb())],
+        operations=operations,
+        reason="Toitures à deux pans ajoutées comme composants enfants des cinq bâtiments",
+        entity_ids=[op["entity"]["entity_id"] for op in operations],
+        aabb=_aabb(buildings, extra_height=4.0),
+    )
+
+
+def stage_facade_variant(seed: int) -> Stage:
+    buildings = layout(seed)
+    target = buildings[2]
+    return Stage(
+        assets=[AssetSpec(_ref("building-volume-ochre"), _unit_box(OCHRE))],
+        operations=[{"op": "entity.upsert", "entity": entity(
+            target.entity_id, _ref("building-volume-ochre"), (target.x, 0.0, target.z),
+            (target.width, target.height, target.depth),
+            components={"label": f"Bâtiment {target.entity_id[-3:]}",
+                        "dimensions_m": [target.width, target.height, target.depth]})}],
+        reason=f"Enduit ocre appliqué au {target.entity_id} ; les quatre autres inchangés",
+        entity_ids=[target.entity_id],
+        aabb=_aabb([target], extra_height=4.0),
+    )
+
+
+def _aabb(buildings: list[Building], extra_height: float = 0.0) -> dict:
+    return {
+        "min": [min(b.x - b.width / 2 for b in buildings), 0.0,
+                min(b.z - b.depth / 2 for b in buildings)],
+        "max": [max(b.x + b.width / 2 for b in buildings),
+                max(b.height for b in buildings) + extra_height,
+                max(b.z + b.depth / 2 for b in buildings)],
+    }
+
+
+STAGES = {
+    "greybox.terrain": stage_terrain,
+    "greybox.volumes": stage_volumes,
+    "greybox.roofs": stage_roofs,
+    "greybox.facade_variant": stage_facade_variant,
+}
+
+PLAN = [
+    ("greybox.terrain", "Terrain et rue", 2),
+    ("greybox.volumes", "Volumes des bâtiments", 3),
+    ("greybox.roofs", "Toitures", 2),
+    ("greybox.facade_variant", "Variante d'enduit", 1),
+]

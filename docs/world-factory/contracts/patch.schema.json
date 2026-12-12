@@ -1,0 +1,120 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "patch",
+  "type": "object",
+  "required": [
+    "patch_id",
+    "game_id",
+    "base_revision",
+    "scope",
+    "operations",
+    "status"
+  ],
+  "properties": {
+    "patch_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "game_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "base_revision": {
+      "type": "string",
+      "minLength": 1
+    },
+    "scope": {
+      "enum": [
+        "instance",
+        "project",
+        "library",
+        "studio_migration"
+      ]
+    },
+    "operations": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": [
+          "op",
+          "entity_id"
+        ],
+        "properties": {
+          "op": {
+            "enum": [
+              "add_entity",
+              "set_override",
+              "replace_asset",
+              "set_transform",
+              "set_component",
+              "delete_entity",
+              "publish_version"
+            ]
+          },
+          "entity_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "field": {
+            "type": "string",
+            "minLength": 1
+          },
+          "expected": {},
+          "value": {}
+        },
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "op": {
+                  "enum": [
+                    "set_override",
+                    "set_transform",
+                    "set_component"
+                  ]
+                }
+              }
+            },
+            "then": {
+              "required": [
+                "field",
+                "expected",
+                "value"
+              ]
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "op": {
+                  "const": "replace_asset"
+                }
+              }
+            },
+            "then": {
+              "required": [
+                "expected",
+                "value"
+              ]
+            }
+          }
+        ]
+      }
+    },
+    "impact": {
+      "type": "object"
+    },
+    "status": {
+      "enum": [
+        "planned",
+        "staged",
+        "validated",
+        "committed",
+        "rejected",
+        "rolled_back"
+      ]
+    }
+  },
+  "additionalProperties": true
+}

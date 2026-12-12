@@ -1,0 +1,14 @@
+{
+  "reservation_id": "req-local-001",
+  "provider": "synthetic",
+  "account": "test-account",
+  "provider_request_id": "mock-001",
+  "rate_id": "test-rate-v1",
+  "quantities": {
+    "input_uncached": 1000,
+    "input_cached": 4000,
+    "output": 500
+  },
+  "expected_calculated_usd": "0.0068",
+  "note": "Buckets disjoints et prix synthétiques. Ne pas traiter comme usage de provider réel."
+}

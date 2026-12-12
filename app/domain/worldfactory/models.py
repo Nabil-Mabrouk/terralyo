@@ -1,0 +1,274 @@
+"""Canonical World Factory tables (prefix `wf_`, never colliding with chassis tables).
+
+Portable SQLAlchemy (PostgreSQL in production, SQLite in local dev):
+- ids are UUID strings (String(36)) generated server side;
+- JSON uses JSONB on PostgreSQL;
+- money is NUMERIC, never float.
+
+Every private table carries `tenant_id` (docs/06-data-and-api.md).
+"""
+
+import uuid
+from datetime import datetime, timezone
+
+from sqlalchemy import (
+    JSON,
+    Boolean,
+    CheckConstraint,
+    Column,
+    DateTime,
+    ForeignKey,
+    Index,
+    Integer,
+    LargeBinary,
+    String,
+    Text,
+    UniqueConstraint,
+)
+from sqlalchemy.dialects.postgresql import JSONB
+
+from app.core.database import Base
+
+JSONType = JSON().with_variant(JSONB(), "postgresql")
+
+
+def new_id() -> str:
+    return str(uuid.uuid4())
+
+
+def utcnow() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+def _id_col() -> Column:
+    return Column(String(36), primary_key=True, default=new_id)
+
+
+def _created_col() -> Column:
+    return Column(DateTime(timezone=True), nullable=False, default=utcnow)
+
+
+class Tenant(Base):
+    __tablename__ = "wf_tenants"
+
+    id = _id_col()
+    name = Column(String(200), nullable=False)
+    # Personal tenant auto-created for a chassis user (one per user).
+    personal_user_id = Column(
+        Integer, ForeignKey("users.id", ondelete="CASCADE"), unique=True, nullable=True
+    )
+    created_at = _created_col()
+
+
+class Membership(Base):
+    __tablename__ = "wf_memberships"
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "user_id", name="uq_wf_membership"),
+        CheckConstraint("role IN ('owner','editor','viewer')", name="ck_wf_membership_role"),
+    )
+
+    id = _id_col()
+    tenant_id = Column(String(36), ForeignKey("wf_tenants.id", ondelete="CASCADE"), nullable=False)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    role = Column(String(16), nullable=False)
+    created_at = _created_col()
+
+
+class World(Base):
+    __tablename__ = "wf_worlds"
+
+    id = _id_col()
+    tenant_id = Column(
+        String(36), ForeignKey("wf_tenants.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    name = Column(String(200), nullable=False)
+    input_mode = Column(String(16), nullable=False)  # prompt | address | transform | fixture
+    prompt = Column(Text, nullable=True)
+    brief = Column(JSONType, nullable=False, default=dict)
+    seed = Column(Integer, nullable=False, default=0)
+    schema_version = Column(Integer, nullable=False, default=1)
+    created_by = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    created_at = _created_col()
+    soft_deleted_at = Column(DateTime(timezone=True), nullable=True)
+
+
+class Branch(Base):
+    __tablename__ = "wf_branches"
+    __table_args__ = (UniqueConstraint("world_id", "name", name="uq_wf_branch_name"),)
+
+    id = _id_col()
+    tenant_id = Column(String(36), ForeignKey("wf_tenants.id", ondelete="CASCADE"), nullable=False)
+    world_id = Column(
+        String(36), ForeignKey("wf_worlds.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    name = Column(String(64), nullable=False, default="main")
+    work_head = Column(String(36), nullable=True)
+    stable_head = Column(String(36), nullable=True)
+    # Last allocated durable event sequence (contiguous per branch).
+    last_event_seq = Column(Integer, nullable=False, default=0)
+    next_revision_ordinal = Column(Integer, nullable=False, default=0)
+    active_mutation_run = Column(String(36), nullable=True)
+    created_at = _created_col()
+
+
+class Revision(Base):
+    """Immutable revision. `manifest` is the materialized scene state.
+
+    Materialized per revision for the MVP (100×100 m worlds, a few hundred
+    entities); copy-on-write entity tables come with M2 if size requires it.
+    """
+
+    __tablename__ = "wf_revisions"
+    __table_args__ = (
+        UniqueConstraint("branch_id", "ordinal", name="uq_wf_revision_ordinal"),
+        CheckConstraint(
+            "status IN ('preview','validated','rejected')", name="ck_wf_revision_status"
+        ),
+    )
+
+    id = _id_col()
+    tenant_id = Column(String(36), ForeignKey("wf_tenants.id", ondelete="CASCADE"), nullable=False)
+    branch_id = Column(
+        String(36), ForeignKey("wf_branches.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    parent_id = Column(String(36), nullable=True)
+    ordinal = Column(Integer, nullable=False)
+    manifest = Column(JSONType, nullable=False)
+    manifest_hash = Column(String(64), nullable=False)
+    operations = Column(JSONType, nullable=False, default=list)
+    patch_hash = Column(String(64), nullable=False)
+    reason = Column(Text, nullable=False)
+    status = Column(String(16), nullable=False, default="preview")
+    playable = Column(Boolean, nullable=False, default=False)
+    run_id = Column(String(36), nullable=True)
+    task_id = Column(String(36), nullable=True)
+    event_seq = Column(Integer, nullable=True)
+    created_at = _created_col()
+
+
+class Event(Base):
+    """Durable, ordered journal per branch. SSE only distributes it."""
+
+    __tablename__ = "wf_events"
+    # The unique constraint's index also serves "events after seq N" reads.
+    __table_args__ = (UniqueConstraint("branch_id", "seq", name="uq_wf_event_seq"),)
+
+    id = _id_col()  # event_id on the wire
+    tenant_id = Column(String(36), ForeignKey("wf_tenants.id", ondelete="CASCADE"), nullable=False)
+    world_id = Column(String(36), nullable=False)
+    branch_id = Column(
+        String(36), ForeignKey("wf_branches.id", ondelete="CASCADE"), nullable=False
+    )
+    seq = Column(Integer, nullable=False)
+    type = Column(String(48), nullable=False)
+    schema_version = Column(Integer, nullable=False, default=1)
+    run_id = Column(String(36), nullable=True)
+    task_id = Column(String(36), nullable=True)
+    payload = Column(JSONType, nullable=False)
+    occurred_at = Column(DateTime(timezone=True), nullable=False, default=utcnow)
+
+
+class Blob(Base):
+    """Content-addressed immutable bytes. Authorization only through BlobRef."""
+
+    __tablename__ = "wf_blobs"
+
+    sha256 = Column(String(64), primary_key=True)
+    size_bytes = Column(Integer, nullable=False)
+    media_type = Column(String(100), nullable=False)
+    storage = Column(String(16), nullable=False)  # db | fs
+    data = Column(LargeBinary, nullable=True)  # when storage == db
+    created_at = _created_col()
+
+
+class BlobRef(Base):
+    """ACL: a tenant may read a blob only if one of its worlds references it."""
+
+    __tablename__ = "wf_blob_refs"
+    __table_args__ = (UniqueConstraint("tenant_id", "sha256", "world_id", name="uq_wf_blob_ref"),)
+
+    id = _id_col()
+    tenant_id = Column(
+        String(36), ForeignKey("wf_tenants.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    sha256 = Column(String(64), ForeignKey("wf_blobs.sha256"), nullable=False)
+    world_id = Column(String(36), ForeignKey("wf_worlds.id", ondelete="CASCADE"), nullable=False)
+    created_at = _created_col()
+
+
+RUN_STATUSES = (
+    "queued", "planning", "running", "pausing", "paused", "cancelling",
+    "cancelled", "succeeded", "partial", "blocked", "failed",
+)
+TASK_STATUSES = (
+    "queued", "running", "validating", "succeeded", "failed", "blocked", "skipped", "cancelled",
+)
+TERMINAL_RUN = {"cancelled", "succeeded", "partial", "blocked", "failed"}
+TERMINAL_TASK = {"succeeded", "failed", "blocked", "skipped", "cancelled"}
+
+
+class Run(Base):
+    __tablename__ = "wf_runs"
+
+    id = _id_col()
+    tenant_id = Column(String(36), ForeignKey("wf_tenants.id", ondelete="CASCADE"), nullable=False)
+    world_id = Column(String(36), ForeignKey("wf_worlds.id", ondelete="CASCADE"), nullable=False)
+    branch_id = Column(String(36), ForeignKey("wf_branches.id", ondelete="CASCADE"), nullable=False)
+    kind = Column(String(16), nullable=False)  # create | edit | fork
+    status = Column(String(16), nullable=False, default="queued")
+    plan = Column(JSONType, nullable=False, default=dict)
+    budget_mode = Column(String(16), nullable=False, default="LOCAL_ONLY")
+    budget_currency = Column(String(3), nullable=False, default="USD")
+    budget_maximum = Column(String(32), nullable=False, default="0")
+    error = Column(Text, nullable=True)
+    created_at = _created_col()
+    started_at = Column(DateTime(timezone=True), nullable=True)
+    finished_at = Column(DateTime(timezone=True), nullable=True)
+    last_heartbeat_at = Column(DateTime(timezone=True), nullable=True)
+
+
+class Task(Base):
+    __tablename__ = "wf_tasks"
+    __table_args__ = (
+        UniqueConstraint("run_id", "position", name="uq_wf_task_position"),
+        Index("ix_wf_tasks_claim", "status", "available_at"),
+    )
+
+    id = _id_col()
+    tenant_id = Column(String(36), ForeignKey("wf_tenants.id", ondelete="CASCADE"), nullable=False)
+    run_id = Column(String(36), ForeignKey("wf_runs.id", ondelete="CASCADE"), nullable=False)
+    position = Column(Integer, nullable=False)
+    handler = Column(String(64), nullable=False)
+    title = Column(String(200), nullable=False)
+    inputs = Column(JSONType, nullable=False, default=dict)
+    depends_on = Column(JSONType, nullable=False, default=list)  # task ids
+    weight = Column(Integer, nullable=False, default=1)
+    status = Column(String(16), nullable=False, default="queued")
+    attempts = Column(Integer, nullable=False, default=0)
+    max_attempts = Column(Integer, nullable=False, default=3)
+    # Lease + monotonic fencing token: only the current lease may submit.
+    lease_owner = Column(String(64), nullable=True)
+    lease_expires_at = Column(DateTime(timezone=True), nullable=True)
+    fence = Column(Integer, nullable=False, default=0)
+    available_at = Column(DateTime(timezone=True), nullable=False, default=utcnow)
+    result = Column(JSONType, nullable=True)
+    error = Column(Text, nullable=True)
+    started_at = Column(DateTime(timezone=True), nullable=True)
+    finished_at = Column(DateTime(timezone=True), nullable=True)
+
+
+class IdempotencyKey(Base):
+    __tablename__ = "wf_idempotency"
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "user_id", "route", "key", name="uq_wf_idempotency"),
+    )
+
+    id = _id_col()
+    tenant_id = Column(String(36), ForeignKey("wf_tenants.id", ondelete="CASCADE"), nullable=False)
+    user_id = Column(Integer, nullable=False)
+    route = Column(String(200), nullable=False)
+    key = Column(String(200), nullable=False)
+    request_hash = Column(String(64), nullable=False)
+    response = Column(JSONType, nullable=False)
+    status_code = Column(Integer, nullable=False)
+    created_at = _created_col()

@@ -1,11 +1,9 @@
-"""Modèles métier de terralyo (généré par create-gitsky-project).
+"""Modèles métier de terralyo.
 
-Ne pas éditer à la main pour un besoin partagé : remonter la modification dans
-le template puis propager via `copier update` (Chap 17).
+Les tables World Factory vivent dans app/domain/worldfactory/models.py ; les
+importer ici les enregistre sur Base.metadata (create_all en dev, autogenerate
+Alembic de la chaîne `domain`).
 """
 
-from sqlalchemy import Boolean, Column, DateTime, Float, Integer, String, Text
-
-from app.core.database import Base
-
-
+import app.core.models  # noqa: F401  (users: target of wf_* foreign keys)
+from app.domain.worldfactory import models as worldfactory_models  # noqa: F401

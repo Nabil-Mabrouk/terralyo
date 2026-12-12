@@ -1,0 +1,239 @@
+// World Factory REST client + authenticated SSE reader.
+// The API lives on another origin (api.<domain>) and authenticates with the
+// chassis Bearer token, which EventSource cannot send: the stream is read
+// with fetch + ReadableStream, with manual Last-Event-ID resume.
+
+import { apiFetch } from "../../../api";
+import type { ControlMessage, Snapshot, WorldEvent } from "../protocol/types";
+
+const API = import.meta.env.VITE_API_URL ?? "";
+export const WF = "/api/wf/v1";
+
+export class WFApiError extends Error {
+  constructor(public status: number, public code: string, message: string, public details?: unknown) {
+    super(message);
+    this.name = "WFApiError";
+  }
+}
+
+async function json<T>(response: Response): Promise<T> {
+  if (response.ok) return (await response.json()) as T;
+  let code = "http_error";
+  let message = `HTTP ${response.status}`;
+  let details: unknown;
+  try {
+    const body = (await response.json()) as { code?: string; message?: string; details?: unknown };
+    code = body.code ?? code;
+    message = body.message ?? message;
+    details = body.details;
+  } catch {
+    /* non-JSON error body */
+  }
+  throw new WFApiError(response.status, code, message, details);
+}
+
+export interface WorldSummary {
+  world_id: string;
+  name: string;
+  input_mode: string;
+  prompt: string | null;
+  brief: Record<string, unknown>;
+  seed: number;
+  created_at: string | null;
+  branch: {
+    branch_id: string;
+    name: string;
+    work_head: string | null;
+    stable_head: string | null;
+    event_watermark: number;
+    active_run_id: string | null;
+    last_run_id?: string | null;
+  } | null;
+}
+
+export interface CreatedWorld {
+  world_id: string;
+  branch_id: string;
+  run_id: string;
+  urls: { snapshot: string; events: string; run: string };
+}
+
+export interface RevisionSummary {
+  revision_id: string;
+  parent_id: string | null;
+  ordinal: number;
+  reason: string;
+  status: "preview" | "validated" | "rejected";
+  playable: boolean;
+  run_id: string | null;
+  event_seq: number | null;
+  entity_count: number;
+  operation_count: number;
+  is_work_head: boolean;
+  is_stable: boolean;
+  created_at: string | null;
+}
+
+export interface RunTask {
+  task_id: string;
+  position: number;
+  handler: string;
+  title: string;
+  status: string;
+  attempts: number;
+  weight: number;
+  error: string | null;
+}
+
+export interface RunState {
+  run_id: string;
+  status: string;
+  kind: string;
+  budget: { mode: string; currency: string; maximum: string };
+  progress: { accepted_weight: number; total_weight: number; ratio: number };
+  error: string | null;
+  last_heartbeat_at: string | null;
+  tasks: RunTask[];
+}
+
+export const wfApi = {
+  me: async () => json<{ tenant_id: string; role: string; can_write: boolean }>(await apiFetch(`${WF}/me`)),
+  listWorlds: async () => json<{ items: WorldSummary[] }>(await apiFetch(`${WF}/worlds`)),
+  getWorld: async (worldId: string) => json<WorldSummary>(await apiFetch(`${WF}/worlds/${worldId}`)),
+  createWorld: async (prompt: string, idempotencyKey: string, seed?: number) =>
+    json<CreatedWorld>(
+      await apiFetch(`${WF}/worlds`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "Idempotency-Key": idempotencyKey },
+        body: JSON.stringify({
+          mode: "prompt",
+          prompt,
+          budget: { mode: "LOCAL_ONLY", currency: "USD", maximum: "0" },
+          ...(seed === undefined ? {} : { seed }),
+        }),
+      }),
+    ),
+  snapshot: async (worldId: string, branchId: string, revisionId?: string) =>
+    json<Snapshot>(
+      await apiFetch(
+        `${WF}/worlds/${worldId}/branches/${branchId}/snapshot` +
+          (revisionId ? `?revision=${encodeURIComponent(revisionId)}` : ""),
+      ),
+    ),
+  revisions: async (worldId: string, branchId: string) =>
+    json<{ items: RevisionSummary[]; next_before: number | null }>(
+      await apiFetch(`${WF}/worlds/${worldId}/branches/${branchId}/revisions?limit=200`),
+    ),
+  run: async (runId: string) => json<RunState>(await apiFetch(`${WF}/runs/${runId}`)),
+  command: async (runId: string, command: "pause" | "resume" | "cancel") =>
+    json<RunState>(
+      await apiFetch(`${WF}/runs/${runId}/commands`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ command }),
+      }),
+    ),
+  blob: async (sha256: string, signal?: AbortSignal): Promise<ArrayBuffer> => {
+    const response = await apiFetch(`${WF}/blobs/${sha256}`, { signal });
+    if (!response.ok) await json(response);
+    return response.arrayBuffer();
+  },
+};
+
+// ------------------------------------------------------------------ SSE
+
+export interface StreamHandlers {
+  onEvent: (event: WorldEvent) => void;
+  onControl: (message: ControlMessage) => void;
+  onStatus: (status: "connecting" | "open" | "retrying" | "closed", detail?: string) => void;
+}
+
+async function refreshToken(): Promise<boolean> {
+  const response = await fetch(`${API}/api/auth/refresh`, { method: "POST", credentials: "include" });
+  if (!response.ok) return false;
+  const data = (await response.json()) as { access_token: string };
+  localStorage.setItem("access_token", data.access_token);
+  return true;
+}
+
+/** Parse one SSE block ("id: …\nevent: …\ndata: …"). Comments are ignored. */
+export function parseSseBlock(block: string): { id?: string; event?: string; data?: string } | null {
+  const out: { id?: string; event?: string; data?: string } = {};
+  for (const line of block.split("\n")) {
+    if (!line || line.startsWith(":")) continue;
+    const index = line.indexOf(":");
+    const field = index === -1 ? line : line.slice(0, index);
+    const value = index === -1 ? "" : line.slice(index + 1).replace(/^ /, "");
+    if (field === "data") out.data = out.data === undefined ? value : `${out.data}\n${value}`;
+    else if (field === "id") out.id = value;
+    else if (field === "event") out.event = value;
+  }
+  return out.data === undefined ? null : out;
+}
+
+/**
+ * Durable stream reader. `getCursor` is read at every (re)connection so the
+ * caller's validated cursor decides where to resume (Last-Event-ID). Stops on
+ * abort, on control messages (the caller resyncs and reopens) and on 401/403.
+ */
+export async function openEventStream(
+  url: string,
+  getCursor: () => number,
+  handlers: StreamHandlers,
+  signal: AbortSignal,
+): Promise<void> {
+  let attempt = 0;
+  let refreshed = false;
+  while (!signal.aborted) {
+    handlers.onStatus(attempt === 0 ? "connecting" : "retrying");
+    try {
+      const cursor = getCursor();
+      const headers: Record<string, string> = { Accept: "text/event-stream" };
+      const token = localStorage.getItem("access_token");
+      if (token) headers.Authorization = `Bearer ${token}`;
+      if (cursor > 0) headers["Last-Event-ID"] = String(cursor);
+      const response = await fetch(`${API}${url}?after=${cursor}`, { headers, signal, credentials: "include" });
+      if (response.status === 401 && !refreshed) {
+        refreshed = true;
+        if (await refreshToken()) continue;
+      }
+      if (response.status === 401 || response.status === 403) {
+        handlers.onControl({ type: "unauthorized" });
+        handlers.onStatus("closed", "auth");
+        return;
+      }
+      if (!response.ok || !response.body) throw new Error(`HTTP ${response.status}`);
+      handlers.onStatus("open");
+      attempt = 0;
+      refreshed = false;
+      const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+      let buffer = "";
+      for (;;) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buffer += value.replace(/\r\n/g, "\n");
+        let split: number;
+        while ((split = buffer.indexOf("\n\n")) !== -1) {
+          const block = parseSseBlock(buffer.slice(0, split));
+          buffer = buffer.slice(split + 2);
+          if (!block?.data) continue;
+          if (block.event === "control") {
+            handlers.onControl(JSON.parse(block.data) as ControlMessage);
+            await reader.cancel();
+            handlers.onStatus("closed", "control");
+            return;
+          }
+          handlers.onEvent(JSON.parse(block.data) as WorldEvent);
+        }
+      }
+    } catch (error) {
+      if (signal.aborted) break;
+      handlers.onStatus("retrying", error instanceof Error ? error.message : String(error));
+    }
+    // Bounded exponential backoff with jitter.
+    attempt += 1;
+    const delay = Math.min(15_000, 500 * 2 ** Math.min(attempt, 5)) * (0.5 + Math.random() / 2);
+    await new Promise((resolve) => setTimeout(resolve, delay));
+  }
+  handlers.onStatus("closed");
+}

@@ -1,0 +1,11 @@
+{
+  "field": "building.height_m",
+  "classification": "estimated",
+  "source_id": null,
+  "source_version": null,
+  "source_feature_id": null,
+  "acquired_at": null,
+  "license_ref": null,
+  "method": "Exemple synthétique : hauteur estimée par niveau",
+  "confidence": null
+}

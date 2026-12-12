@@ -1,0 +1,26 @@
+{
+  "schema_version": 1,
+  "skill": "greybox",
+  "version": "1.0.0",
+  "status": "documented",
+  "handler": null,
+  "worker_capabilities": [
+    "cpu"
+  ],
+  "input_schema": "contracts/web/create-world.schema.json",
+  "output_schema": "contracts/web/snapshot.schema.json",
+  "events": [
+    "task.started",
+    "revision.committed",
+    "task.completed"
+  ],
+  "timeout_seconds": 300,
+  "max_attempts": 2,
+  "cacheable": true,
+  "resumable": true,
+  "paid_model_allowed": false,
+  "validation": [
+    "AT-01",
+    "AT-03"
+  ]
+}

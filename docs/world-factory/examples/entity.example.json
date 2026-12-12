@@ -1,0 +1,36 @@
+{
+  "entity_id": "porto.cafe-007.door-01",
+  "parent_id": "porto.cafe-007",
+  "asset_ref": "wooden-door-001@1.1.0",
+  "transform": {
+    "position_m": [
+      12.5,
+      0,
+      8.2
+    ],
+    "rotation_deg": [
+      0,
+      90,
+      0
+    ],
+    "scale": [
+      1,
+      1,
+      1
+    ]
+  },
+  "overrides": {
+    "color": "blue",
+    "weathering": 45
+  },
+  "components": {
+    "render": true,
+    "collision": true,
+    "behaviour": "door@1.0.0"
+  },
+  "initial_state": {
+    "open": false,
+    "locked": false
+  },
+  "chunk_id": "central-square"
+}

@@ -1,0 +1,96 @@
+{
+  "edges": [
+    {
+      "source": "facade",
+      "target": "local_material",
+      "when": [
+        "material"
+      ],
+      "emits": [
+        "material"
+      ]
+    },
+    {
+      "source": "facade",
+      "target": "collision",
+      "when": [
+        "geometry",
+        "bounds"
+      ],
+      "emits": [
+        "collision"
+      ]
+    },
+    {
+      "source": "facade",
+      "target": "nav",
+      "when": [
+        "bounds"
+      ],
+      "emits": [
+        "nav"
+      ]
+    },
+    {
+      "source": "collision",
+      "target": "nav",
+      "when": [
+        "collision"
+      ],
+      "emits": [
+        "nav"
+      ]
+    },
+    {
+      "source": "local_material",
+      "target": "preview",
+      "when": [
+        "material"
+      ],
+      "emits": [
+        "render"
+      ]
+    },
+    {
+      "source": "audio",
+      "target": "audio_bus",
+      "when": [
+        "audio"
+      ],
+      "emits": [
+        "audio"
+      ]
+    },
+    {
+      "source": "audio_bus",
+      "target": "audio_test",
+      "when": [
+        "audio"
+      ],
+      "emits": [
+        "test"
+      ]
+    },
+    {
+      "source": "nav",
+      "target": "npc_routes",
+      "when": [
+        "nav"
+      ],
+      "emits": [
+        "route"
+      ]
+    }
+  ],
+  "changes": {
+    "facade": [
+      "material"
+    ]
+  },
+  "expected_impacted": [
+    "facade",
+    "local_material",
+    "preview"
+  ],
+  "note": "Graph exemple, pas de calcul spatial ni de bakes globaux dans la primitive."
+}

@@ -1,0 +1,13 @@
+{
+  "schema_version": 1,
+  "world_id": "world-fixture",
+  "branch_id": "main",
+  "revision_id": "r0",
+  "stable_revision_id": null,
+  "event_watermark": 0,
+  "entities": [],
+  "assets": {},
+  "environment": {},
+  "playable": false,
+  "provenance": {}
+}

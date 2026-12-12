@@ -1,0 +1,11 @@
+{
+  "mode": "prompt",
+  "prompt": "Un petit village méditerranéen",
+  "budget": {
+    "mode": "LOCAL_ONLY",
+    "currency": "USD",
+    "maximum": "0"
+  },
+  "name": "Porto Serena",
+  "seed": 42
+}

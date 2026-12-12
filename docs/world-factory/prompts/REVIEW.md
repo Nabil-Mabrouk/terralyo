@@ -1,0 +1,2 @@
+# Revue indépendante
+Relis les ADR, contrats, tests d'acceptation et diff du jalon. Cherche contradictions, régression de réutilisation, fuite tenant, coût implicite, faux reporting, perte de séquence, mauvaise promotion stable, qualité visuelle non prouvée. Exécute tests réellement disponibles. Ne corrige qu'après diagnostic et patch ciblé ; rapporte priorité, preuve, action et statut. Aucune API payante.

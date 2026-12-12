@@ -1,0 +1,258 @@
+"""World Factory HTTP API — prefix /api/wf/v1 (chassis convention /api/<name>/).
+
+Auth: chassis Bearer access token on every route except health, including
+SSE and blobs (the client reads SSE with fetch, since EventSource cannot send
+an Authorization header). Every lookup is tenant-scoped server side.
+"""
+
+import asyncio
+import json
+from typing import Any
+
+from fastapi import APIRouter, Body, Depends, Header, Query, Request, Response
+from fastapi.responses import JSONResponse, StreamingResponse
+from sqlalchemy import select, text
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.database import SessionLocal, get_db
+from app.core.models import User
+from app.domain.worldfactory import journal, worlds
+from app.domain.worldfactory.blobs import read_authorized_blob
+from app.domain.worldfactory.config import get_wf_settings
+from app.domain.worldfactory.errors import WFError, WFRoute, not_found
+from app.domain.worldfactory.idempotency import idempotent
+from app.domain.worldfactory.models import Event, Membership, Run, Task, World
+from app.domain.worldfactory.runs import command_run, run_wire
+from app.domain.worldfactory.tenancy import (
+    WFContext,
+    check_role_allowed,
+    get_wf_context,
+    require_write,
+)
+
+router = APIRouter(prefix="/api/wf/v1", tags=["worldfactory"], route_class=WFRoute)
+
+
+@router.get("/health")
+async def health(db: AsyncSession = Depends(get_db)) -> dict:
+    """Readiness of the World Factory domain (does not depend on any provider)."""
+    await db.execute(text("SELECT 1"))
+    await db.execute(select(World.id).limit(1))  # domain migrations applied
+    return {"status": "ok", "external_models": "disabled", "budget_mode": "LOCAL_ONLY"}
+
+
+@router.get("/me")
+async def me(ctx: WFContext = Depends(get_wf_context)) -> dict:
+    return {"tenant_id": ctx.tenant_id, "role": ctx.role, "can_write": ctx.can_write}
+
+
+# ---------------------------------------------------------------------- worlds
+
+@router.post("/worlds", status_code=202)
+async def create_world(
+    body: dict[str, Any] = Body(...),
+    idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
+    ctx: WFContext = Depends(get_wf_context),
+    db: AsyncSession = Depends(get_db),
+) -> JSONResponse:
+    require_write(ctx)
+    response, status_code = await idempotent(
+        db, ctx, "POST /worlds", idempotency_key, body,
+        lambda: worlds.create_world(db, ctx, body))
+    return JSONResponse(response, status_code=status_code)
+
+
+@router.get("/worlds")
+async def list_worlds(ctx: WFContext = Depends(get_wf_context),
+                      db: AsyncSession = Depends(get_db)) -> dict:
+    rows = (
+        await db.execute(select(World).where(World.tenant_id == ctx.tenant_id,
+                                             World.soft_deleted_at.is_(None))
+                         .order_by(World.created_at.desc()).limit(100))
+    ).scalars().all()
+    return {"items": [worlds.world_wire(w, await worlds.main_branch(db, w)) for w in rows]}
+
+
+@router.get("/worlds/{world_id}")
+async def get_world(world_id: str, ctx: WFContext = Depends(get_wf_context),
+                    db: AsyncSession = Depends(get_db)) -> dict:
+    world = await worlds.get_world(db, ctx, world_id)
+    branch = await worlds.main_branch(db, world)
+    return worlds.world_wire(world, branch, await worlds.last_run_id(db, branch))
+
+
+@router.get("/worlds/{world_id}/branches/{branch_id}/snapshot")
+async def get_snapshot(world_id: str, branch_id: str,
+                       revision: str | None = Query(default=None, max_length=36),
+                       ctx: WFContext = Depends(get_wf_context),
+                       db: AsyncSession = Depends(get_db)) -> JSONResponse:
+    scene = await worlds.snapshot(db, ctx, world_id, branch_id, revision)
+    return JSONResponse(scene, headers={"Cache-Control": "private, no-store"})
+
+
+@router.get("/worlds/{world_id}/branches/{branch_id}/revisions")
+async def get_revisions(world_id: str, branch_id: str,
+                        before: int | None = Query(default=None, ge=0),
+                        limit: int = Query(default=50, ge=1, le=200),
+                        ctx: WFContext = Depends(get_wf_context),
+                        db: AsyncSession = Depends(get_db)) -> dict:
+    return await worlds.list_revisions(db, ctx, world_id, branch_id, before=before, limit=limit)
+
+
+# ------------------------------------------------------------------------- SSE
+
+def _sse(event: Event) -> str:
+    data = json.dumps(journal.event_wire(event), separators=(",", ":"), ensure_ascii=False)
+    return f"id: {event.seq}\nevent: world\ndata: {data}\n\n"
+
+
+def _control(kind: str, **fields: Any) -> str:
+    data = json.dumps({"type": kind, **fields}, separators=(",", ":"))
+    return f"event: control\ndata: {data}\n\n"
+
+
+async def _still_allowed(user_id: int, tenant_id: str) -> bool:
+    async with SessionLocal() as db:
+        user = await db.get(User, user_id)
+        if user is None or not user.is_active:
+            return False
+        try:
+            check_role_allowed(user)
+        except WFError:
+            return False
+        member = (
+            await db.execute(select(Membership.id).where(Membership.tenant_id == tenant_id,
+                                                         Membership.user_id == user_id))
+        ).scalar_one_or_none()
+        return member is not None
+
+
+@router.get("/worlds/{world_id}/branches/{branch_id}/events")
+async def stream_events(
+    request: Request,
+    world_id: str,
+    branch_id: str,
+    after: int | None = Query(default=None, ge=0),
+    last_event_id: str | None = Header(default=None, alias="Last-Event-ID"),
+    ctx: WFContext = Depends(get_wf_context),
+    db: AsyncSession = Depends(get_db),
+) -> StreamingResponse:
+    settings = get_wf_settings()
+    branch = await worlds.get_branch(db, ctx, world_id, branch_id)
+    cursor = after or 0
+    if last_event_id is not None:  # Last-Event-ID takes priority (reconnection)
+        try:
+            cursor = int(last_event_id)
+        except ValueError:
+            cursor = -1
+    head = branch.last_event_seq
+    branch_pk, tenant_id, user_id = branch.id, ctx.tenant_id, ctx.user_id
+    await db.close()  # never hold a pooled connection for the stream's lifetime
+
+    async def generate():
+        nonlocal cursor
+        if cursor < 0 or cursor > head:
+            yield _control("resync_required", reason="invalid cursor", watermark=head)
+            return
+        loop = asyncio.get_running_loop()
+        last_write = loop.time()
+        last_auth = loop.time()
+        yield ": connected\n\n"
+        while True:
+            if await request.is_disconnected():
+                return
+            async with SessionLocal() as session:
+                rows = (
+                    await session.execute(
+                        select(Event).where(Event.branch_id == branch_pk,
+                                            Event.tenant_id == tenant_id, Event.seq > cursor)
+                        .order_by(Event.seq).limit(settings.sse_batch))
+                ).scalars().all()
+            for event in rows:
+                if event.seq != cursor + 1:
+                    yield _control("resync_required", reason="gap", watermark=cursor)
+                    return
+                cursor = event.seq
+                yield _sse(event)
+                last_write = loop.time()
+            if len(rows) == settings.sse_batch:
+                continue
+            now = loop.time()
+            if now - last_auth >= settings.sse_auth_recheck_seconds:
+                last_auth = now
+                if not await _still_allowed(user_id, tenant_id):
+                    yield _control("unauthorized")
+                    return
+            if now - last_write >= settings.sse_keepalive_seconds:
+                yield ": keepalive\n\n"
+                last_write = now
+            await asyncio.sleep(settings.sse_poll_seconds)
+
+    return StreamingResponse(generate(), media_type="text/event-stream", headers={
+        "Cache-Control": "no-cache, no-store",
+        "X-Accel-Buffering": "no",
+        "Connection": "keep-alive",
+    })
+
+
+# ------------------------------------------------------------------------ runs
+
+async def _tenant_run(db: AsyncSession, ctx: WFContext, run_id: str) -> Run:
+    run = (
+        await db.execute(select(Run).where(Run.id == run_id, Run.tenant_id == ctx.tenant_id))
+    ).scalar_one_or_none()
+    if run is None:
+        raise not_found("run")
+    return run
+
+
+@router.get("/runs/{run_id}")
+async def get_run(run_id: str, ctx: WFContext = Depends(get_wf_context),
+                  db: AsyncSession = Depends(get_db)) -> dict:
+    run = await _tenant_run(db, ctx, run_id)
+    tasks = (await db.execute(select(Task).where(Task.run_id == run.id))).scalars().all()
+    return run_wire(run, list(tasks))
+
+
+@router.post("/runs/{run_id}/commands")
+async def post_run_command(run_id: str, body: dict[str, Any] = Body(...),
+                           ctx: WFContext = Depends(get_wf_context),
+                           db: AsyncSession = Depends(get_db)) -> dict:
+    require_write(ctx)
+    command = body.get("command")
+    if command not in ("pause", "resume", "cancel"):
+        raise WFError(422, "unknown_command", "command must be pause, resume or cancel")
+    run = await _tenant_run(db, ctx, run_id)
+    run = await command_run(db, run, command)
+    await db.commit()
+    tasks = (await db.execute(select(Task).where(Task.run_id == run.id))).scalars().all()
+    return run_wire(run, list(tasks))
+
+
+@router.get("/runs/{run_id}/costs")
+async def get_run_costs(run_id: str, ctx: WFContext = Depends(get_wf_context),
+                        db: AsyncSession = Depends(get_db)) -> dict:
+    run = await _tenant_run(db, ctx, run_id)
+    # No model gateway yet (M3): LOCAL_ONLY runs cannot reach a paid provider.
+    return {"run_id": run.id, "currency": run.budget_currency, "maximum": run.budget_maximum,
+            "computed": "0", "reserved": "0", "billed": "0", "unknown": [],
+            "mode": run.budget_mode, "lines": []}
+
+
+# ----------------------------------------------------------------------- blobs
+
+@router.get("/blobs/{sha256}")
+async def get_blob(sha256: str, request: Request, ctx: WFContext = Depends(get_wf_context),
+                   db: AsyncSession = Depends(get_db)) -> Response:
+    etag = f'"{sha256}"'
+    blob, data = await read_authorized_blob(db, ctx.tenant_id, sha256)
+    headers = {
+        # Private content, immutable by hash: the authorized browser may cache it.
+        "Cache-Control": "private, max-age=31536000, immutable",
+        "ETag": etag,
+        "X-Content-Type-Options": "nosniff",
+    }
+    if request.headers.get("If-None-Match") == etag:
+        return Response(status_code=304, headers=headers)
+    return Response(content=data, media_type=blob.media_type, headers=headers)
+

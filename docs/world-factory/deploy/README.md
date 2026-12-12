@@ -1,0 +1,3 @@
+# Deployment templates — not a runnable application
+
+`.env.example` and `nginx.conf.example` are starting points, not production-ready config. Agent creates Dockerfiles, Compose services, secrets mounts, volumes, migrations, TLS and validated healthchecks according to docs/07-deployment-contabo.md. Never run blindly on existing production server. The first run is local. No GPU VPS purchase, external SaaS or paid assets. Preflight actual Contabo access/profile/domain before deployment. Worker GPU optional, outbound only. Nginx example intentionally HTTP localhost: TLS required for public deployment.

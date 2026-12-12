@@ -1,10 +1,6 @@
-"""Routeurs métier de terralyo (généré depuis domain_routes).
+"""Routeurs métier de terralyo.
 
-Un APIRouter par route déclarée, avec un endpoint stub à implémenter. Le core
-inclut ces routeurs sous app/domain/ (Chap 3/5). Ne pas éditer pour un besoin
-partagé : modifier le template puis `copier update`.
+Le core monte tout attribut de ce module dont le nom finit par `_router`.
 """
 
-from fastapi import APIRouter
-
-
+from app.domain.worldfactory.api import router as worldfactory_router  # noqa: F401

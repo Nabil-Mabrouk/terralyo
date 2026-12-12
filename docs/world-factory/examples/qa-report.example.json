@@ -1,0 +1,24 @@
+{
+  "game_id": "porto",
+  "revision": "r001",
+  "status": "partial",
+  "hardware": null,
+  "tests": [
+    {
+      "id": "controller",
+      "status": "not_run",
+      "reason": "Matériel physique absent",
+      "evidence": []
+    },
+    {
+      "id": "render-fps",
+      "status": "not_run",
+      "reason": "GPU absent",
+      "evidence": []
+    }
+  ],
+  "blockers": [
+    "Validation graphique et manette manquantes"
+  ],
+  "note": "Exemple fictif ; aucun test de jeu réel effectué."
+}

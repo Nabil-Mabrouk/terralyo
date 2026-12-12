@@ -1,0 +1,2 @@
+# ADR-0003 — Tenant-private assets, rights and provenance (accepted)
+Shared CAS by content digest can deduplicate storage but never authorization. Per-tenant catalogue entries, verified public studio library opt-in only, immutable pinned versions. Geodata per-source licence and per-field provenance; real vs synthetic distinguishable. Public share disabled MVP. Reason: cross-project reuse without leaking data or redistributing unlicensed assets. No public raw CAS or arbitrary external URLs.

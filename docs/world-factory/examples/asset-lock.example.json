@@ -1,0 +1,13 @@
+{
+  "game_id": "porto",
+  "revision": "r001",
+  "references": {
+    "wooden-door-001@1.1.0": {
+      "manifest_sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+    },
+    "wooden-door-001@1.0.0": {
+      "manifest_sha256": "1111111111111111111111111111111111111111111111111111111111111111"
+    }
+  },
+  "note": "Hashes fictifs, aucune publication réelle."
+}

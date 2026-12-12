@@ -2,22 +2,96 @@
   "project": "terralyo",
   "domain": "terralyo.gitsky.com",
   "skin": "clean",
-  "hero_image": "",
+  "hero_image": "/media/live-build.png",
   "blocks": [
-  {
-    "cta_primary": {
-      "label": "Rejoindre la liste",
-      "target": "#email-capture"
+    {
+      "type": "hero",
+      "layout": "split",
+      "badge": "En développement",
+      "headline": "Décrivez un lieu. Regardez-le se construire.",
+      "subhead": "terralyo transforme une adresse ou une courte description en monde 3D à explorer dans votre navigateur. Chaque étape — terrain, rues, volumes, toitures, matières — apparaît en direct, avec son historique et son coût réel.",
+      "cta_primary": {
+        "label": "Rejoindre la liste",
+        "target": "#email-capture"
+      }
     },
-    "headline": "terralyo",
-    "subhead": "Une nouvelle id\u00e9e prend forme. D\u00e9couvrez son point de d\u00e9part et les prochaines \u00e9tapes.",
-    "type": "hero"
-  },
-  {
-    "cta": "Rejoindre la liste",
-    "field_placeholder": "votre@email.com",
-    "headline": "Suivez la suite du projet",
-    "type": "email_capture"
-  }
-]
+    {
+      "type": "features",
+      "id": "comment",
+      "layout": "alternating",
+      "headline": "Comment ça marche",
+      "items": [
+        {
+          "title": "Une intention, pas un formulaire",
+          "description": "Une phrase (« village de pêcheurs au coucher du soleil ») ou une adresse. terralyo établit un brief, rend ses hypothèses visibles et ne vous demande de trancher que lorsque cela change vraiment le résultat."
+        },
+        {
+          "title": "Une construction que l’on voit avancer",
+          "description": "Chaque modification du monde est une révision réelle, publiée dès qu’elle est validée. Le navigateur applique ces changements objet par objet, sans recharger la scène ni déplacer votre caméra. Aucune animation ne simule un travail qui n’a pas eu lieu."
+        },
+        {
+          "title": "Un historique que l’on peut rejouer",
+          "description": "Toutes les révisions restent consultables : revenez à une étape précédente, comparez, puis retournez au direct. Une version publiée n’est jamais modifiée après coup."
+        },
+        {
+          "title": "Des retouches locales",
+          "description": "Prévu : sélectionner un bâtiment, une façade ou un son et demander une amélioration. Seuls les éléments concernés sont reconstruits ; le reste du monde, et les autres mondes, ne bougent pas."
+        }
+      ]
+    },
+    {
+      "type": "features",
+      "id": "principes",
+      "layout": "grid",
+      "headline": "Nos principes",
+      "items": [
+        {
+          "title": "Montrer la vérité",
+          "description": "Une donnée mesurée, estimée ou inventée est affichée comme telle. Une façade plausible n’est pas présentée comme une façade observée."
+        },
+        {
+          "title": "Un coût maîtrisé",
+          "description": "Budget IA à zéro par défaut. Tout appel à un modèle payant devra être autorisé, réservé avant l’appel, puis compté — un coût inconnu reste affiché comme inconnu."
+        },
+        {
+          "title": "Réutiliser avant de créer",
+          "description": "Les éléments validés sont versionnés et réemployés d’un monde à l’autre, sans jamais modifier un monde existant à votre insu."
+        },
+        {
+          "title": "Vos mondes restent privés",
+          "description": "Adresses, descriptions et créations sont privées par défaut. Aucun partage public n’est implicite."
+        }
+      ]
+    },
+    {
+      "type": "faq",
+      "layout": "accordion",
+      "headline": "Questions fréquentes",
+      "items": [
+        {
+          "question": "Où en est le projet ?",
+          "answer": "En développement. Aujourd’hui, le studio construit en direct un bloc procédural de 100 × 100 m (terrain, rue, cinq bâtiments et leurs toitures) et permet d’en rejouer l’historique. Le monde n’est encore ni photoréaliste ni jouable : ce sont les prochaines étapes."
+        },
+        {
+          "question": "Puis-je l’essayer ?",
+          "answer": "Pas encore publiquement : l’accès est réservé pendant le développement. Inscrivez-vous à la liste pour être prévenu de l’ouverture."
+        },
+        {
+          "question": "Mon adresse sera-t-elle reproduite fidèlement ?",
+          "answer": "La reconstruction à partir d’une adresse (France d’abord) s’appuiera sur des données ouvertes dont la licence le permet. Chaque élément indiquera s’il est observé, déduit ou inventé : une adresse seule ne permet pas de garantir une copie exacte du lieu."
+        },
+        {
+          "question": "De quel matériel ai-je besoin ?",
+          "answer": "Un navigateur récent sur ordinateur, compatible WebGL2. Le rendu se fait sur votre machine ; la consultation sur mobile sera simplifiée."
+        }
+      ]
+    },
+    {
+      "type": "email_capture",
+      "headline": "Suivez la construction",
+      "cta": "Rejoindre la liste",
+      "field_placeholder": "votre@email.com",
+      "legal_note": "Un email à l’ouverture et aux grandes étapes, rien d’autre. Désinscription à tout moment."
+    }
+  ]
 }

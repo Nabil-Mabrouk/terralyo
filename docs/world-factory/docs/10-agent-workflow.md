@@ -1,0 +1,17 @@
+# Guide de travail Codex / Claude Code
+
+## Démarrer
+Extraire à la racine d'un projet (ne pas écraser fichiers existants sans diff), ouvrir terminal, `python tools/validate_kit.py`, `python -m unittest discover -s tests -v`. Codex lit AGENTS.md ; Claude Code lit CLAUDE.md qui renvoie à AGENTS.md. Source unique `.agents/skills/`. Exécuter `python tools/sync_claude_skills.py` si découverte native Claude souhaitée (copie contrôlée dans `.claude/skills`, références recalculées, aucun écrasement de fichiers manuels). Sinon charger explicitement SKILL.md par index. Vérifier version de CLI et racine de découverte réelle. Aucun plugin nécessaire, aucun MCP imposé. L'agent lit en priorité docs/00–02 et roadmap, puis les contrats de son lot. Ne pas charger 83+ skills dans prompt.
+
+## Routine de session
+1. Lire AGENTS, STATUS, BACKLOG, décisions et tests concernés. Identifier un lot non terminé et définir preuve de succès. Inspecter le repo et environnement réel ; éviter de supprimer travail existant.
+2. Annoncer en quelques lignes objectif, plan et risques. Tenir à jour STATUS et journal de développement à chaque milestone, blocage ou changement de scope. Si exécution longue via CLI, afficher progression régulière quand l'interface le permet (toutes ~2 min), logs/checkpoints sur disque ; ne jamais promettre messages asynchrones non supportés par CLI.
+3. Implémenter petite tranche verticale avec contrats et tests, lancer commandes. Les tâches peuvent être assignées à sous-agents sur chemins disjoints ; propriétaire unique des fichiers partagés. Pas de payant additionnel. Les commandes réseaux/install sont contrôlées par configuration et autorisation. Ne pas désactiver les garde-fous du CLI ni utiliser mode bypass permissions.
+4. Inspecter visuellement le navigateur réellement (Playwright screenshots si disponible ; demander test humain si aucun GPU), ne pas substituer mocks à preuve. Vérifier diff et tests, sécuriser données. Faire commit Git si repo et autorisation, sinon enregistrer patch et statut.
+5. Mettre à jour STATUS avec done/test commands/outputs/decisions/next. Reprendre au prochain lot dans une nouvelle session via prompt « Continue depuis STATUS.md ». Le développeur IA ne doit pas écrire de faux tests green, inventer versions, fournisseurs, budgets ou disponibilité.
+
+## Développement vs runtime
+Codex et Claude Code sont outils de construction. Le runtime est une app indépendante de ces CLI ; pas de compte chat requis pour joueur. Utiliser API LLM locale/online via adaptateur seulement si autorisé. L'agent ne doit pas dépenser de crédit API runtime pendant dev sans plafond explicite ; tests mock. L'usage du CLI peut être lié à abonnement/token, séparé du ledger runtime. Ne pas promettre coût CLI précis si non accessible. Les 83+ skills sont guidance ; les skill manifests d'exécution restent disabled/documented tant que handler et tests réels manquent.
+
+## Définition de Done par lot
+Code et docs cohérents, lint/typecheck/test réels, migration réversible documentée, captures pour UI, preuve d'absence de régression, sécurité/budget, commandes de lancement, logs d'échec, limitations. Pas de code TODO masqué comme fonctionnalité. Une démo fixture est étiquetée en UI. Une production réelle ne réutilise pas les chiffres factices des exemples. Avant un déploiement public : obtenir domaine, paramètres, profil VPS et autorisation ; aucune clé dans dossier.

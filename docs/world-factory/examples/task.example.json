@@ -1,0 +1,27 @@
+{
+  "run_id": "R001",
+  "task_id": "T005",
+  "skill": "architecture",
+  "base_revision": "r001",
+  "depends_on": [
+    "T004"
+  ],
+  "inputs": {
+    "footprint_ref": "cafe-007",
+    "seed": 42
+  },
+  "outputs": [
+    "staging/cafe-007.glb"
+  ],
+  "status": "queued",
+  "weight": 3,
+  "owner": "architecture-agent",
+  "timeout_seconds": 900,
+  "max_repairs": 2,
+  "budget_usd": "0",
+  "tests": [
+    "geometry",
+    "import",
+    "collision"
+  ]
+}

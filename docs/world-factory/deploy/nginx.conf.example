@@ -1,0 +1,24 @@
+# Example only: adapt service names/ports and TLS in M9, validate nginx -t.
+# Mount frontend built output at /usr/share/nginx/html. Do not expose CAS directly.
+server {
+  listen 80;
+  server_name localhost;
+  root /usr/share/nginx/html;
+  client_max_body_size 10m;
+  location / {
+    try_files $uri $uri/ /index.html;
+  }
+  location /api/ {
+    proxy_pass http://api:8000;
+    proxy_http_version 1.1;
+    proxy_set_header Host $host;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_buffering off;
+    proxy_read_timeout 180s;
+    proxy_cache off;
+  }
+  location /health/ {
+    proxy_pass http://api:8000;
+  }
+}

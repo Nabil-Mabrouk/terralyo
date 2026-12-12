@@ -1,0 +1,79 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "entity",
+  "type": "object",
+  "required": [
+    "entity_id",
+    "parent_id",
+    "asset_ref",
+    "transform",
+    "overrides",
+    "components",
+    "initial_state",
+    "chunk_id"
+  ],
+  "properties": {
+    "entity_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "parent_id": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "asset_ref": {
+      "type": "string",
+      "pattern": "^.+@\\d+\\.\\d+\\.\\d+$"
+    },
+    "transform": {
+      "type": "object",
+      "required": [
+        "position_m",
+        "rotation_deg",
+        "scale"
+      ],
+      "properties": {
+        "position_m": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 3,
+          "maxItems": 3
+        },
+        "rotation_deg": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 3,
+          "maxItems": 3
+        },
+        "scale": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 3,
+          "maxItems": 3
+        }
+      }
+    },
+    "overrides": {
+      "type": "object"
+    },
+    "components": {
+      "type": "object"
+    },
+    "initial_state": {
+      "type": "object"
+    },
+    "chunk_id": {
+      "type": "string",
+      "minLength": 1
+    }
+  },
+  "additionalProperties": true
+}

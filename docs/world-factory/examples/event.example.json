@@ -1,0 +1,25 @@
+{
+  "run_id": "R001",
+  "sequence": 17,
+  "timestamp_utc": "2026-01-01T10:01:00Z",
+  "type": "task_progress",
+  "phase": "assembly",
+  "task_id": "T005",
+  "status": "running",
+  "message": "Exemple fictif : façade en cours",
+  "progress": {
+    "accepted_weight": 12,
+    "total_weight": 25,
+    "plan_version": 1
+  },
+  "cost": {
+    "currency": "USD",
+    "authorized": "2.00",
+    "estimated_from_usage": "0.42",
+    "reserved": "0.10",
+    "billed": null,
+    "unknown_calls": 0
+  },
+  "evidence": [],
+  "blockers": []
+}

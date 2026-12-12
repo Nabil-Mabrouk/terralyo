@@ -1,0 +1,12 @@
+{
+  "warning": "TARIFS FICTIFS. Interdits en production.",
+  "rate_id": "test-rate-v1",
+  "provider": "synthetic",
+  "model": "test-only",
+  "currency": "USD",
+  "unit_prices": {
+    "input_uncached": "0.000002",
+    "input_cached": "0.0000002",
+    "output": "0.000008"
+  }
+}

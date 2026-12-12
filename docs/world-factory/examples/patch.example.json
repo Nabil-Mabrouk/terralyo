@@ -1,0 +1,31 @@
+{
+  "patch_id": "P001",
+  "game_id": "porto",
+  "base_revision": "r001",
+  "scope": "instance",
+  "operations": [
+    {
+      "op": "set_override",
+      "entity_id": "porto.cafe-007.door-01",
+      "field": "color",
+      "expected": "blue",
+      "value": "green"
+    }
+  ],
+  "impact": {
+    "rebuild": [
+      "door-material-local",
+      "central-square-scene"
+    ],
+    "retest": [
+      "door-interaction",
+      "smoke"
+    ],
+    "unchanged": [
+      "cafe-geometry",
+      "navigation",
+      "harbour-scene"
+    ]
+  },
+  "status": "planned"
+}

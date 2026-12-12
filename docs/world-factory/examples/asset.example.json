@@ -1,0 +1,64 @@
+{
+  "asset_id": "wooden-door-001",
+  "version": "1.1.0",
+  "category": "architecture/door",
+  "status": "candidate",
+  "tags": [
+    "wood",
+    "mediterranean",
+    "weathered"
+  ],
+  "license": {
+    "id": "CC0-1.0",
+    "verified": false,
+    "source_url": null,
+    "note": "Exemple fictif, ne pas publier avant preuve"
+  },
+  "dimensions_m": [
+    0.95,
+    2.1,
+    0.08
+  ],
+  "files": [
+    {
+      "role": "source",
+      "path": "source.blend",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "size_bytes": 0
+    }
+  ],
+  "dependencies": [],
+  "interfaces": {
+    "sockets": [
+      "hinge",
+      "handle"
+    ],
+    "behaviours": [
+      "door@1.0.0"
+    ]
+  },
+  "parameters": {
+    "color": {
+      "type": "string",
+      "enum": [
+        "blue",
+        "wood",
+        "green"
+      ]
+    },
+    "weathering": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 100
+    }
+  },
+  "generator": {
+    "id": "door-generator",
+    "version": "1.0.0",
+    "seed": 142
+  },
+  "quality": {
+    "status": "not_run",
+    "evidence": []
+  }
+}

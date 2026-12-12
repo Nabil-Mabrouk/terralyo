@@ -1,0 +1,2 @@
+# Reprise d'une nouvelle session
+Lis AGENTS.md, development/STATUS.md et development/BACKLOG.md. Vérifie le repo et les preuves du dernier jalon. Reprends le premier ticket non terminé compatible avec la gate précédente, sans refaire les tâches validées. Mets à jour le journal, annonce les blocages et les décisions. Applique budget zéro par défaut. Termine par tests, preuves, diff, limites et prochaine action.
