@@ -55,7 +55,8 @@ async def edit_done(client, headers, ids, entity_id, prompt) -> dict:
                             headers=headers)).json()
     assert run["status"] == "succeeded", run
     async with SessionLocal() as db:
-        task = (await db.execute(select(Task).where(Task.run_id == run["run_id"]))).scalar_one()
+        task = (await db.execute(select(Task).where(Task.run_id == run["run_id"],
+                                                    Task.handler == "edit.apply"))).scalar_one()
     return task.result
 
 
@@ -76,15 +77,17 @@ async def task_results(run_id: str) -> list[dict]:
 async def test_second_world_reuses_catalogue_and_blobs(client):
     _, headers = await make_user("a@test.dev")
     first = await built_world(client, headers, seed=42)
-    first_results = await task_results(first["run_id"])
+    # Asset-producing tasks: 4 greybox stages + gameplay setup (the gate has none).
+    first_results = [r for r in await task_results(first["run_id"]) if "catalogue" in r]
+    assert len(first_results) == 5
     assert all(r["catalogue"]["reused"] == [] for r in first_results)
     blobs_after_first = await blob_count()
-    assert blobs_after_first == 5  # one blob per distinct asset version
+    assert blobs_after_first == 11  # one blob per distinct asset version (5 + 5 gameplay + 1 wav)
 
     second = await built_world(client, headers, seed=7)
-    results = await task_results(second["run_id"])
+    results = [r for r in await task_results(second["run_id"]) if "catalogue" in r]
     assert all(r["catalogue"]["created"] == [] for r in results)  # nothing rebuilt
-    assert sum(len(r["catalogue"]["reused"]) for r in results) == 5
+    assert sum(len(r["catalogue"]["reused"]) for r in results) == 11
     assert await blob_count() == blobs_after_first  # dedup: no new bytes
 
     a, b = await snapshot(client, headers, first), await snapshot(client, headers, second)
@@ -93,7 +96,7 @@ async def test_second_world_reuses_catalogue_and_blobs(client):
     async with SessionLocal() as db:
         refs = (await db.execute(select(BlobRef.world_id, func.count())
                                  .group_by(BlobRef.world_id))).all()
-    assert sorted(n for _, n in refs) == [5, 5]  # one ACL reference per world
+    assert sorted(n for _, n in refs) == [11, 11]  # one ACL reference per world
 
     listing = (await client.get("/api/wf/v1/assets", headers=headers)).json()
     usage = {i["asset_ref"]: i["usage"] for i in listing["items"]}
@@ -187,23 +190,23 @@ async def test_material_edit_is_local_and_keeps_derived_hashes(client):
 async def test_audio_edit_generates_wav_without_geometry_and_is_reused(client):
     _, headers = await make_user("a@test.dev")
     ids = await built_world(client, headers)
-    result = await edit_done(client, headers, ids, "building-001", "Ajoute un son de fontaine")
+    result = await edit_done(client, headers, ids, "building-001", "Ajoute un son de vagues")
     assert result["impact"]["changed"] == ["audio"]
     assert set(result["impact"]["unchanged"]) == {"mesh", "collision", "nav", "materials"}
-    assert result["catalogue"]["created"] == ["ambience-fountain@1.0.0"]
+    assert result["catalogue"]["created"] == ["ambience-waves@1.0.0"]
     assert result["blender_invocations"] == 0
 
     scene = await snapshot(client, headers, ids)
     sound = next(e for e in scene["entities"]
                  if e["entity_id"] == "building-001")["components"]["audio"]
-    assert sound["asset_ref"] == "ambience-fountain@1.0.0" and sound["loop"] is True
-    asset = scene["assets"]["ambience-fountain@1.0.0"]
+    assert sound["asset_ref"] == "ambience-waves@1.0.0" and sound["loop"] is True
+    asset = scene["assets"]["ambience-waves@1.0.0"]
     blob = await client.get(f"/api/wf/v1/blobs/{asset['sha256']}", headers=headers)
     assert blob.status_code == 200 and blob.headers["content-type"] == "audio/wav"
     assert blob.content[:4] == b"RIFF"
 
-    second = await edit_done(client, headers, ids, "building-004", "un bruit de fontaine ici")
-    assert second["catalogue"] == {"reused": ["ambience-fountain@1.0.0"], "created": []}
+    second = await edit_done(client, headers, ids, "building-004", "un bruit de vagues ici")
+    assert second["catalogue"] == {"reused": ["ambience-waves@1.0.0"], "created": []}
     louder = await edit_done(client, headers, ids, "building-001", "plus fort")
     assert louder["impact"]["changed"] == ["audio"]
     scene = await snapshot(client, headers, ids)
@@ -325,7 +328,7 @@ async def test_rollback_is_a_new_commit_with_the_target_content(client):
     # Pinned refs stay bound (immutable, append-only) but are unused.
     assert "ambience-bell@1.0.0" in restored["assets"]
     revisions = (await client.get(f"{base_url(ids)}/revisions", headers=headers)).json()
-    assert [r["ordinal"] for r in revisions["items"]][:3] == [7, 6, 5]  # history kept
+    assert [r["ordinal"] for r in revisions["items"]][:3] == [8, 7, 6]  # history kept
     assert revisions["items"][0]["content_hash"] == revisions["items"][3]["content_hash"]
 
 

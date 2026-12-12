@@ -8,6 +8,9 @@
 // - overrides.material gives the entity its OWN material copies (the pooled
 //   template stays shared and untouched); audio components get a marker and,
 //   once the user enables sound (browser gesture), a positional source.
+// - mode "play" (M4): no orbit controls, no calibration helpers, no audio
+//   markers; continuous rendering driven by a frame hook (the play runtime);
+//   entities flagged components.play.hidden are not drawn.
 
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
@@ -42,6 +45,8 @@ interface AudioSource {
   key: string;
 }
 
+export type RuntimeMode = "studio" | "play";
+
 export interface RuntimeCallbacks {
   onRendered?: (revisionId: string) => void;
   onError?: (message: string) => void;
@@ -58,7 +63,7 @@ export class SceneRuntime {
   readonly scene = new THREE.Scene();
   readonly camera = new THREE.PerspectiveCamera(55, 1, 0.1, 2000);
   private renderer: THREE.WebGLRenderer;
-  private controls: OrbitControls;
+  private controls: OrbitControls | null = null;
   private root = new THREE.Group();
   private nodes = new Map<string, EntityNode>();
   private pool: AssetPool;
@@ -78,6 +83,11 @@ export class SceneRuntime {
   private listener: THREE.AudioListener | null = null;
   private audioBuffers = new Map<string, Promise<AudioBuffer>>();
   private lastSnapshot: Snapshot | null = null;
+  private frameHook: ((dt: number) => boolean | void) | null = null;
+  private lastFrameAt = 0;
+  private suspended = false;
+  private mutedAudio = new Set<string>();
+  private hiddenEntities = new Set<string>();
   renderedRevision: string | null = null;
 
   constructor(
@@ -85,6 +95,7 @@ export class SceneRuntime {
     private fetchBlob: (sha: string, signal?: AbortSignal) => Promise<ArrayBuffer>,
     private callbacks: RuntimeCallbacks = {},
     private reducedMotion = false,
+    readonly mode: RuntimeMode = "studio",
   ) {
     this.pool = new AssetPool(fetchBlob);
     this.renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
@@ -107,17 +118,24 @@ export class SceneRuntime {
     this.scene.add(this.root);
     this.audioRoot.name = "audio-sources";
     this.scene.add(this.audioRoot);
-    this.addCalibration();
-
-    this.camera.position.set(70, 55, 85);
-    this.controls = new OrbitControls(this.camera, this.renderer.domElement);
-    this.controls.enableDamping = !reducedMotion;
-    this.controls.maxPolarAngle = Math.PI * 0.495;
-    this.controls.target.set(0, 0, 0);
-    this.controls.addEventListener("change", this.invalidate);
-
-    this.renderer.domElement.addEventListener("pointerup", this.onPointerUp);
-    this.renderer.domElement.addEventListener("pointerdown", this.onPointerDown);
+    if (mode === "studio") {
+      this.addCalibration();
+      this.camera.position.set(70, 55, 85);
+      this.controls = new OrbitControls(this.camera, this.renderer.domElement);
+      this.controls.enableDamping = !reducedMotion;
+      this.controls.maxPolarAngle = Math.PI * 0.495;
+      this.controls.target.set(0, 0, 0);
+      this.controls.addEventListener("change", this.invalidate);
+      this.renderer.domElement.addEventListener("pointerup", this.onPointerUp);
+      this.renderer.domElement.addEventListener("pointerdown", this.onPointerDown);
+    } else {
+      this.camera.fov = 70;
+      this.camera.near = 0.05;
+      this.camera.rotation.order = "YXZ";
+      this.camera.updateProjectionMatrix();
+      this.audioRoot.visible = false; // markers are a studio aid, sounds still play
+      this.renderer.domElement.setAttribute("data-testid", "wf-play-canvas");
+    }
     this.resizeObserver = new ResizeObserver(() => this.resize());
     this.resizeObserver.observe(host);
     this.resize();
@@ -163,8 +181,18 @@ export class SceneRuntime {
   private loop = () => {
     if (this.disposed) return;
     this.frame = requestAnimationFrame(this.loop);
-    this.controls.update(); // emits "change" while damping -> invalidate
     const now = performance.now();
+    if (this.suspended) {
+      this.lastFrameAt = now;
+      return;
+    }
+    if (this.frameHook) {
+      const dt = this.lastFrameAt ? Math.min(0.25, (now - this.lastFrameAt) / 1000) : 0;
+      // The hook returns false when nothing moved (paused game): no redraw.
+      if (this.frameHook(dt) !== false) this.dirty = true;
+    }
+    this.lastFrameAt = now;
+    this.controls?.update(); // emits "change" while damping -> invalidate
     const before = this.highlights.length;
     this.highlights = this.highlights.filter((h) => {
       if (now < h.until) return true;
@@ -178,6 +206,103 @@ export class SceneRuntime {
     this.dirty = false;
     this.renderer.render(this.scene, this.camera);
   };
+
+  /** Called every frame before rendering (play mode); null = render on demand. */
+  setFrameHook(hook: ((dt: number) => boolean | void) | null) {
+    this.frameHook = hook;
+    this.lastFrameAt = 0;
+    this.dirty = true;
+  }
+
+  /** Stop rendering (hidden studio viewport while playing). */
+  setSuspended(suspended: boolean) {
+    this.suspended = suspended;
+    this.dirty = true;
+  }
+
+  get canvas(): HTMLCanvasElement {
+    return this.renderer.domElement;
+  }
+
+  entityContainer(entityId: string): THREE.Object3D | undefined {
+    return this.nodes.get(entityId)?.container;
+  }
+
+  entityMesh(entityId: string): THREE.Object3D | null {
+    return this.nodes.get(entityId)?.mesh ?? null;
+  }
+
+  /** Runtime-only visibility (picked-up objects); survives reconcile. */
+  setEntityVisible(entityId: string, visible: boolean) {
+    if (visible) this.hiddenEntities.delete(entityId);
+    else this.hiddenEntities.add(entityId);
+    const node = this.nodes.get(entityId);
+    if (node?.mesh) node.mesh.visible = visible;
+    this.dirty = true;
+  }
+
+  /** Runtime-only mute of one entity's ambience (activate interaction). */
+  setEntityAudio(entityId: string, on: boolean) {
+    if (on) this.mutedAudio.delete(entityId);
+    else this.mutedAudio.add(entityId);
+    const sound = this.audioSources.get(entityId)?.sound;
+    if (sound) {
+      if (on && !sound.isPlaying) sound.play();
+      if (!on && sound.isPlaying) sound.pause();
+    }
+  }
+
+  audioPlaying(entityId: string): boolean {
+    return Boolean(this.audioSources.get(entityId)?.sound?.isPlaying);
+  }
+
+  /** Nearest VISIBLE entity hit along a ray (three.js ignores visibility). */
+  raycastEntity(origin: THREE.Vector3, direction: THREE.Vector3, far: number): { entityId: string; distance: number } | null {
+    const ray = new THREE.Raycaster(origin, direction, 0, far);
+    for (const hit of ray.intersectObject(this.root, true)) {
+      let visible = true;
+      let entityId: string | null = null;
+      for (let o: THREE.Object3D | null = hit.object; o; o = o.parent) {
+        if (!o.visible) visible = false;
+        if (!entityId && o.userData.entityId) entityId = o.userData.entityId as string;
+      }
+      if (visible && entityId) return { entityId, distance: hit.distance };
+    }
+    return null;
+  }
+
+  get audioContextState(): string {
+    return this.listener?.context.state ?? "none";
+  }
+
+  /** Short procedural feedback sound at a world position (needs sound enabled). */
+  playFeedback(position: THREE.Vector3, kind: "door" | "pickup" | "toggle" | "denied") {
+    const listener = this.listener;
+    if (!listener) return;
+    const context = listener.context;
+    const seconds = kind === "door" ? 0.35 : 0.18;
+    const buffer = context.createBuffer(1, Math.floor(context.sampleRate * seconds), context.sampleRate);
+    const data = buffer.getChannelData(0);
+    const base = kind === "pickup" ? 880 : kind === "toggle" ? 520 : kind === "denied" ? 160 : 140;
+    for (let i = 0; i < data.length; i += 1) {
+      const t = i / context.sampleRate;
+      const envelope = Math.exp(-t * (kind === "door" ? 9 : 22));
+      const tone = Math.sin(2 * Math.PI * base * t * (kind === "pickup" ? 1 + t * 2 : 1));
+      const grain = kind === "door" ? (Math.random() * 2 - 1) * 0.5 : 0;
+      data[i] = (tone * 0.6 + grain) * envelope * 0.5;
+    }
+    const sound = new THREE.PositionalAudio(listener);
+    sound.setBuffer(buffer);
+    sound.setRefDistance(2);
+    sound.position.copy(position);
+    this.scene.add(sound);
+    sound.play();
+    window.setTimeout(() => {
+      if (sound.isPlaying) sound.stop();
+      sound.disconnect();
+      sound.removeFromParent();
+    }, seconds * 1000 + 100);
+  }
 
   private nextFrame(): Promise<void> {
     return new Promise((resolve) => requestAnimationFrame(() => resolve()));
@@ -250,6 +375,8 @@ export class SceneRuntime {
       node.container.scale.fromArray(t.scale);
       node.parentId = entity.parent_id;
       node.json = failed.has(sha ?? "") ? "" : json;
+      const hidden = this.mode === "play" && Boolean((entity.components as { play?: { hidden?: boolean } }).play?.hidden);
+      if (node.mesh) node.mesh.visible = !hidden && !this.hiddenEntities.has(entity.entity_id);
     }
     for (const node of this.nodes.values()) {
       const parent = node.parentId ? this.nodes.get(node.parentId)?.container ?? this.root : this.root;
@@ -260,8 +387,8 @@ export class SceneRuntime {
     this.syncAudio(snapshot);
     this.renderedRevision = snapshot.revision_id;
     this.dirty = true;
-    if (!this.framed && wanted.size > 0) this.frameAll();
-    if (!this.reducedMotion) this.highlight(highlightIds);
+    if (this.mode === "studio" && !this.framed && wanted.size > 0) this.frameAll();
+    if (this.mode === "studio" && !this.reducedMotion) this.highlight(highlightIds);
     this.callbacks.onRendered?.(snapshot.revision_id);
   }
 
@@ -345,7 +472,7 @@ export class SceneRuntime {
         const box = new THREE.Box3().setFromObject(node.container);
         if (!box.isEmpty()) {
           const center = box.getCenter(new THREE.Vector3());
-          source.marker.position.set(center.x, box.max.y + 2.5, center.z);
+          source.marker.position.set(center.x, this.mode === "play" ? center.y : box.max.y + 2.5, center.z);
         }
       }
     }
@@ -370,7 +497,7 @@ export class SceneRuntime {
       sound.setMaxDistance(audio.radius_m ?? 20);
       source.marker.add(sound);
       source.sound = sound;
-      sound.play();
+      if (!this.mutedAudio.has(source.marker.userData.entityId as string)) sound.play();
     } catch (error) {
       this.audioBuffers.delete(sha);
       this.callbacks.onError?.(`Son ${sha.slice(0, 10)} illisible : ${String(error)}`);
@@ -422,6 +549,7 @@ export class SceneRuntime {
   }
 
   private frameAll() {
+    if (!this.controls) return;
     const box = new THREE.Box3().setFromObject(this.root);
     if (box.isEmpty()) return;
     const size = box.getSize(new THREE.Vector3()).length();
@@ -464,6 +592,7 @@ export class SceneRuntime {
     if (!node) return;
     const box = new THREE.Box3().setFromObject(node.container);
     const center = box.getCenter(new THREE.Vector3());
+    if (!this.controls) return;
     const offset = this.camera.position.clone().sub(this.controls.target);
     this.controls.target.copy(center);
     this.camera.position.copy(center).add(offset);
@@ -517,12 +646,12 @@ export class SceneRuntime {
     this.resizeObserver.disconnect();
     this.renderer.domElement.removeEventListener("pointerup", this.onPointerUp);
     this.renderer.domElement.removeEventListener("pointerdown", this.onPointerDown);
-    this.controls.removeEventListener("change", this.invalidate);
+    this.controls?.removeEventListener("change", this.invalidate);
     this.setAudioEnabled(false);
     for (const [id, source] of [...this.audioSources]) this.removeAudio(id, source);
     for (const [id, node] of [...this.nodes]) this.removeNode(id, node);
     this.pool.disposeAll();
-    this.controls.dispose();
+    this.controls?.dispose();
     this.renderer.dispose();
     this.renderer.domElement.remove();
   }

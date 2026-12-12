@@ -8,7 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.domain.worldfactory import journal, protocol
 from app.domain.worldfactory.config import get_wf_settings
 from app.domain.worldfactory.errors import WFError, not_found, unprocessable
-from app.domain.worldfactory.generators import greybox
+from app.domain.worldfactory.generators import gameplay, greybox
 from app.domain.worldfactory.models import Branch, Revision, Run, World
 from app.domain.worldfactory.runs import add_run
 from app.domain.worldfactory.tenancy import WFContext
@@ -79,10 +79,11 @@ async def create_world(db: AsyncSession, ctx: WFContext, body: dict) -> dict:
         created_by=ctx.user_id,
         brief={
             "interpreted": False,
-            "summary": "Bloc fictif de 100×100 m : terrain, rue, cinq bâtiments (greybox).",
+            "summary": ("Bloc fictif de 100×100 m : terrain, rue, cinq bâtiments (greybox), "
+                        "café avec porte, lanterne et fontaine jouables."),
             "dimensions_m": [100, 100],
             "limits": ["Prompt non interprété avant le jalon M7",
-                       "Ni photoréaliste, ni jouable (M4/M5)"],
+                       "Ni photoréaliste ni géographique (M5/M6)"],
         },
     )
     db.add(world)
@@ -92,7 +93,8 @@ async def create_world(db: AsyncSession, ctx: WFContext, body: dict) -> dict:
     db.add(branch)
     await db.flush()
     await journal.create_root_revision(db, branch, FIXTURE_PROVENANCE)
-    run, _ = await add_run(db, branch, kind="create", plan=greybox.PLAN, budget=budget,
+    plan = [*greybox.PLAN, gameplay.SETUP_STEP, gameplay.VALIDATE_STEP]
+    run, _ = await add_run(db, branch, kind="create", plan=plan, budget=budget,
                            inputs={"seed": seed})
     await db.flush()  # committed by the caller with its idempotency record
     base = f"/api/wf/v1/worlds/{world.id}/branches/{branch.id}"

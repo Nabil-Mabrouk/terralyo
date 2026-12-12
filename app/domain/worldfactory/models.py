@@ -468,3 +468,25 @@ class AssetVersion(Base):
     cache_key = Column(String(64), nullable=True)
     status = Column(String(16), nullable=False, default="validated")
     created_at = _created_col()
+
+
+class PlaySave(Base):
+    """One play save per user and branch (M4). `state` is validated and capped by
+    play.py; it references entities by stable id and records the stable
+    revision it was taken on, so it can be migrated to a newer stable head."""
+
+    __tablename__ = "wf_play_saves"
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "branch_id", "user_id", name="uq_wf_play_save"),
+    )
+
+    id = _id_col()
+    tenant_id = Column(String(36), ForeignKey("wf_tenants.id", ondelete="CASCADE"), nullable=False)
+    branch_id = Column(String(36), ForeignKey("wf_branches.id", ondelete="CASCADE"),
+                       nullable=False, index=True)
+    user_id = Column(Integer, nullable=False)
+    revision_id = Column(String(36), nullable=False)
+    schema_version = Column(Integer, nullable=False, default=1)
+    state = Column(JSONType, nullable=False)
+    created_at = _created_col()
+    updated_at = Column(DateTime(timezone=True), nullable=False, default=utcnow, onupdate=utcnow)

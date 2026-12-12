@@ -80,6 +80,9 @@ class TaskOutcome:
     # Edits commit against the revision they were computed from (CAS): a
     # concurrent change fails with stale_base instead of being overwritten.
     base_revision: str | None = None
+    # Gate passed on `base_revision` (no operations): move stable_head to it.
+    # Refused (stale_base) if the work head moved since the gate read it.
+    promote: bool = False
 
 
 @dataclass(frozen=True)
@@ -451,6 +454,13 @@ async def complete_task(factory: async_sessionmaker[AsyncSession], ctx: TaskCont
             db, branch, "task.completed",
             {"title": task.title, "revision_id": revision_id, "result": outcome.result or {}},
             run_id=ctx.run_id, task_id=ctx.task_id)
+        if outcome.promote:
+            target = revision_id or outcome.base_revision
+            if target is None:
+                raise unprocessable("invalid_outcome", "promotion needs a validated revision")
+            await journal.promote_stable(db, branch, target, run_id=ctx.run_id,
+                                         task_id=ctx.task_id)
+            task.result = {**task.result, "stable_revision_id": target}
         await db.commit()
 
 

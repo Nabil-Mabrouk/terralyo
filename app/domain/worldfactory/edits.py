@@ -22,7 +22,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.domain.worldfactory import catalogue, impact, journal, protocol
 from app.domain.worldfactory.errors import WFError, conflict, unprocessable
-from app.domain.worldfactory.generators import audio
+from app.domain.worldfactory.generators import audio, gameplay
 from app.domain.worldfactory.generators.glb import glb_bounds
 from app.domain.worldfactory.models import Blob, Revision
 from app.domain.worldfactory.runs import TaskContext, TaskOutcome, add_run
@@ -172,8 +172,11 @@ async def create_edit(db: AsyncSession, ctx: WFContext, world_id: str, branch_id
     edit = {"base_revision": base.id, "entity_id": entity["entity_id"],
             "component": body.get("component"), "prompt": body["prompt"].strip(),
             "intent": intent}
-    run, _ = await add_run(db, branch, kind="edit",
-                           plan=[("edit.apply", f"Retouche de {label} : {intent['summary']}", 1)],
+    plan = [("edit.apply", f"Retouche de {label} : {intent['summary']}", 1)]
+    if base.playable:
+        # A playable world keeps its stable head in step only through the gate.
+        plan.append(gameplay.VALIDATE_STEP)
+    run, _ = await add_run(db, branch, kind="edit", plan=plan,
                            budget=body["budget"], inputs={"edit": edit})
     await db.flush()
     return {"run_id": run.id, "world_id": world_id, "branch_id": branch_id,
@@ -205,6 +208,20 @@ def _base_color(version_manifest: dict | None) -> list[float]:
     params = ((version_manifest or {}).get("generator") or {}).get("params") or {}
     color = params.get("base_color")
     return list(color) if isinstance(color, list) and len(color) == 4 else list(DEFAULT_COLOR)
+
+
+async def ensure_ambience(db: AsyncSession, tenant_id: str, kind: str):
+    """Catalogue ambience loop for `kind` (fixed seed: one reusable asset per sound)."""
+    ref = f"ambience-{kind}@{audio.GENERATOR_VERSION}"
+    resolved = await catalogue.ensure_generated(
+        db, tenant_id, asset_ref=ref, build=lambda: audio.synthesise(kind, 1),
+        validate=audio.validate_wav, media_type="audio/wav",
+        category="audio/ambience", tags=["ambience", kind],
+        cache_inputs={"generator": audio.GENERATOR_ID,
+                      "generator_version": audio.GENERATOR_VERSION,
+                      "asset_ref": ref, "params": {"kind": kind, "seed": 1,
+                                                   "seconds": audio.SECONDS}})
+    return ref, resolved
 
 
 async def edit_apply(factory: async_sessionmaker[AsyncSession], ctx: TaskContext) -> TaskOutcome:
@@ -260,16 +277,7 @@ async def edit_apply(factory: async_sessionmaker[AsyncSession], ctx: TaskContext
                 components["audio"] = sound
             else:
                 kind = spec["kind"]
-                ref = f"ambience-{kind}@{audio.GENERATOR_VERSION}"
-                # Fixed seed per kind: one reusable catalogue asset per sound.
-                resolved = await catalogue.ensure_generated(
-                    db, ctx.tenant_id, asset_ref=ref, build=lambda: audio.synthesise(kind, 1),
-                    validate=audio.validate_wav, media_type="audio/wav",
-                    category="audio/ambience", tags=["ambience", kind],
-                    cache_inputs={"generator": audio.GENERATOR_ID,
-                                  "generator_version": audio.GENERATOR_VERSION,
-                                  "asset_ref": ref, "params": {"kind": kind, "seed": 1,
-                                                               "seconds": audio.SECONDS}})
+                ref, resolved = await ensure_ambience(db, ctx.tenant_id, kind)
                 reuse["reused" if resolved.reused else "created"].append(ref)
                 if ref not in before["assets"]:
                     binds.append({"op": "asset.bind", "asset_ref": ref,

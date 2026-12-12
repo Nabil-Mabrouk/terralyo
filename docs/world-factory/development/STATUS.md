@@ -1,11 +1,55 @@
 # État du développement — terralyo (World Factory sur châssis GitSky)
 
-- Jalon courant : **M3 livré**. Il ajoute le superviseur indépendant, les runs en DAG, le worker CPU tuable, le ledger Decimal et la passerelle modèle fail closed. Il s'appuie sur M2 (catalogue, retouches locales, rollback, fork) et sur la tranche procédurale M1. Toujours sans IA. Le monde n'est ni photoréaliste, ni géographique, ni jouable : `Jouer` reste désactivé.
+- Jalon courant : **M4 livré**. Il rend le monde jouable : capsule Rapier et collisions déclarées, clavier, souris et manette avec remappage et pause, porte, objet à ramasser et audio spatial, `stable_head` promu par une gate de jouabilité, mode Jouer isolé des prévisualisations, sauvegardes serveur et migration d'état. Il s'appuie sur M3 (superviseur, DAG, ledger), M2 (catalogue, retouches, rollback, fork) et M1 (tranche procédurale). Toujours sans IA ; le monde n'est ni photoréaliste ni géographique.
 - Mode runtime : LOCAL_ONLY, plafond externe 0 USD ; aucun appel IA, aucune clé dans le dépôt.
 - Adaptations au châssis : [ADR-terralyo-0001](ADR-terralyo-0001-chassis.md). Les règles du châssis (`AGENTS.md`, `MODULES.md` racine) priment.
 - Accès : studio `/studio` derrière connexion, `WF_MIN_ROLE=admin`.
 
 ## Journal des sessions
+
+### 2026-12-13 — Claude Code (Opus 5.5) — D022–D025 (M4) — statut : gate M4 vérifiée en local, manette physique non testée
+**Livré** (décisions : [ADR-terralyo-0004](ADR-terralyo-0004-m4-play-stable-head.md), migration `0004_wf`)
+- Gameplay en données canoniques :
+  - composant `collision` sur chaque entité maillée (`box` / `boxes` / `mesh` / `none`, `body: kinematic` pour la porte) ;
+  - composant `interaction` (`door`, `pickup`, `toggle_audio`) et état initial ;
+  - entité de spawn (`spawn`, `play.hidden`, `play.bounds_m`).
+- Nouveaux actifs procéduraux versionnés : `pavilion-cafe`, `door-leaf`, `lantern`, `fountain`, `spawn-marker` (`generators/gameplay.py`) ; le plan de création ajoute `gameplay.setup` puis `play.validate`.
+- Gate `play.validate` : spawn unique, dans les bornes, posé au sol, capsule libre ; collisions déclarées ; interactions valides. Succès → promotion CAS de `stable_head` (`TaskOutcome.promote`), refus si le work head a bougé.
+  - une retouche d'un monde jouable repasse la gate ; un rollback garde l'ancien stable jusqu'à `POST …/playable` (idempotent, 409 `branch_busy`).
+- Mode Jouer (`PlayView`, `playRuntime.ts`, `playPhysics.ts`) :
+  - charge uniquement le snapshot stable, dans un second runtime ; le studio est suspendu pendant la partie ;
+  - Rapier `@dimforge/rapier3d-compat` 0.21.0 (Apache-2.0, épinglé, import paresseux) : capsule cinématique 0,35 × 1,8 m, autostep, snap au sol, pente 50°, pas fixe 1/60, murs de bornes invisibles, respawn sous le sol ;
+  - entrées : verrouillage du pointeur, clavier par `KeyboardEvent.code`, Gamepad API, zone morte radiale 0,15, remappage persistant, appui bref compté, Échap → pause ;
+  - interactions : porte ouverte / fermée (ciblage du cadre si la porte est ouverte), lanterne ramassée, son de fontaine coupé / relancé ; retour HUD et son procédural ;
+  - audio positionnel Three.js ;
+  - badge « nouvelle version stable » : adoption seulement en pause, état migré, retour à l'ancienne version si la nouvelle est invalide.
+- Sauvegardes serveur `wf_play_saves` (une par tenant / branche / utilisateur) : schéma strict, 16 Ko max, révision validée obligatoire (422 `not_stable`, 413, 422 `unsupported_schema`) ; migration côté client (`playSave.ts`).
+- Studio : boutons « Jouer vN » et « Rendre jouable », libellé « stable jouable » dans la timeline.
+
+**Commandes réellement exécutées et résultats**
+- `pytest tests/domain` : PostgreSQL local 77 passed ; SQLite 75 passed, 2 skipped. `tests/domain/test_m4.py` (9) : actifs déterministes, création → stable, gate qui rejette les scènes invalides, retouche via gate, rollback, `/playable` idempotent, promotion CAS refusée, sauvegardes (aller-retour, validation, isolation), déterminisme.
+- `alembic` : `0004_wf` upgrade, downgrade (`wf_play_saves` supprimée) puis upgrade sur PostgreSQL vierge ; `alembic -n domain check` : aucun écart.
+- Front :
+  - `npm run typecheck` OK, `npm run build` OK ;
+  - `npm run test` : 175/178, mêmes 3 échecs châssis `App.test.tsx` ;
+  - tests du domaine 18/18, dont `play.test.ts` (11 : zone morte, remappage, appui bref, migration d'état).
+- `e2e/` Playwright sur base vierge : 8/8 en 6,5 min (M1 ×3, M2, M3, `m4-play.spec.ts` ×3) ; 0 erreur 5xx sur 2020 requêtes API, 0 traceback API ou worker.
+  - partie : spawn, marche, mur bloquant, porte ouverte puis fermée, entrée dans le café, lanterne ramassée, son coupé / relancé, pause, sauvegarde, reprise ;
+  - isolation : une retouche en cours n'affecte pas la partie ; badge puis adoption en pause ;
+  - manette synthétique (Gamepad API simulée) avec remappage.
+- Preuves `evidence/M4/` : `spawn.png`, `wall-collision.png`, `door-closed.png`, `door-open.png`, `inside-cafe.png`, `pickup.png`, `fountain.png`, `pause-saved.png`, `preview-ignored.png`, `new-stable-badge.png`, `adopted.png`, `gamepad-remap.png`. `evidence/M2/fork-of-v7.png` remplace `fork-of-v6.png` (le plan compte 2 étapes de plus).
+
+**Correctifs**
+- Boucle de rendu continue qui affamait les chargements sous GL logiciel : le rendu de jeu démarre après le chargement, aucun rendu en pause.
+- Ralenti à bas fps : `MAX_STEPS` 15, dt plafonné à 0,25 s. Appuis plus courts qu'une image perdus : ensemble `tapped`.
+- Échap ne libérait pas le verrou du pointeur, donc les clics du menu pause étaient interceptés.
+
+**Limites**
+- **Manette physique non testée** (aucune disponible) : seule la Gamepad API simulée est vérifiée. Caméra réelle vérifiée uniquement en navigateur headless.
+- Pas de navmesh : navigation par contrôleur de personnage sur collisions.
+- Gate conservatrice par AABB : un spawn près d'un volume non rectangulaire peut être refusé à tort.
+- Migration `0004_wf` et worker en production vérifiés seulement par les routes (401 attendu), pas par une partie authentifiée.
+- Environnement local : au premier lancement, Vite ré-optimise les dépendances en découvrant Rapier (recharger une fois) ; sous Windows, Postgres Docker coupe les connexions via `localhost` (IPv6), utiliser `127.0.0.1`.
 
 ### 2026-12-12 — Claude Code (Opus 5.5) — D017–D021 (M3) — statut : gate M3 vérifiée en local
 **Livré** (décisions : [ADR-terralyo-0003](ADR-terralyo-0003-m3-supervision-ledger.md), migration `0003_wf`)

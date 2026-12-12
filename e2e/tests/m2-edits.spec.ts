@@ -71,7 +71,7 @@ test("local edits with visible impact, undo, restore and fork", async ({ page, r
   head = await settledHead(request, token, worldId, head);
   await expect(viewport).toHaveAttribute("data-rendered-revision", head);
   await expect(page.getByTestId("wf-impact-unchanged")).toContainText("maillage, collision, navigation, matériaux");
-  await expect(viewport).toHaveAttribute("data-audio-sources", "1");
+  await expect(viewport).toHaveAttribute("data-audio-sources", "2"); // + the square fountain (M4)
   await page.getByRole("button", { name: "Activer le son" }).click();
   await expect(page.getByRole("button", { name: "Son activé" })).toBeVisible();
   await impact.scrollIntoViewIfNeeded(); // the click on "Appliquer" scrolled the panel
@@ -91,7 +91,7 @@ test("local edits with visible impact, undo, restore and fork", async ({ page, r
   head = await settledHead(request, token, worldId, head);
   await expect(viewport).toHaveAttribute("data-rendered-revision", head);
   await expect(impact).toContainText("Dernier retour arrière");
-  await expect(viewport).toHaveAttribute("data-audio-sources", "0");
+  await expect(viewport).toHaveAttribute("data-audio-sources", "1");
 
   // 6. Restore an old version from the timeline (history is kept).
   await page.getByTestId("wf-rev-2").click();
@@ -101,18 +101,18 @@ test("local edits with visible impact, undo, restore and fork", async ({ page, r
   await expect(viewport).toHaveAttribute("data-rendered-revision", head);
   await expect(viewport).toHaveAttribute("data-entity-count", "7");
   await expect(page.locator(".wf-notice")).toContainText("contenu identique à la cible");
-  await expect(page.getByTestId("wf-rev-9")).toBeVisible();
+  await expect(page.getByTestId("wf-rev-10")).toBeVisible();
   await page.waitForTimeout(1800);
   await page.screenshot({ path: `${EVIDENCE}/restored-v2.png` });
 
-  // 7. Fork the geometry revision into an independent world.
-  await page.getByTestId("wf-rev-6").click();
+  // 7. Fork the geometry revision (v7: v0-v5 build, v6 material) into an independent world.
+  await page.getByTestId("wf-rev-7").click();
   await page.getByRole("button", { name: "Dupliquer en nouveau monde" }).click();
   await page.waitForURL((url) => url.pathname.startsWith("/studio/") && !url.pathname.endsWith(worldId));
-  await expect(viewport).toHaveAttribute("data-entity-count", "12");
-  await expect(page.locator(".wf-world-name")).toContainText("copie v6");
+  await expect(viewport).toHaveAttribute("data-entity-count", "17");
+  await expect(page.locator(".wf-world-name")).toContainText("copie v7");
   await page.waitForTimeout(1800);
-  await page.screenshot({ path: `${EVIDENCE}/fork-of-v6.png` });
+  await page.screenshot({ path: `${EVIDENCE}/fork-of-v7.png` });
 
   // 8. The library shows shared immutable versions and their reuse.
   await page.goto("/studio");

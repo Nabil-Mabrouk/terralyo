@@ -53,7 +53,7 @@ async def test_full_live_build_run(client):
     root = (await client.get(ids["urls"]["snapshot"], headers=headers)).json()
     assert root["entities"] == [] and root["event_watermark"] == 2
 
-    assert await drain_worker() == 4
+    assert await drain_worker() == 6  # 4 greybox stages + gameplay setup + play gate
     run_state = (await client.get(f"/api/wf/v1/runs/{run}", headers=headers)).json()
     assert run_state["status"] == "succeeded"
     assert run_state["progress"]["ratio"] == 1.0
@@ -66,7 +66,7 @@ async def test_full_live_build_run(client):
     for event in events:
         protocol.validate("event", event)
     commits = [e for e in events if e["type"] == "revision.committed"]
-    assert len(commits) == 4
+    assert len(commits) == 5
     assert events[-1]["type"] == "run.completed"
     assert events[-1]["payload"]["external_cost"]["computed"] == "0"
 
@@ -77,18 +77,21 @@ async def test_full_live_build_run(client):
     assert key(replayed) == key(live)
     assert replayed["assets"] == live["assets"]
     assert replayed["revision_id"] == live["revision_id"]
-    assert len(live["entities"]) == 2 + 5 + 5
-    assert live["playable"] is False and live["stable_revision_id"] is None
+    assert len(live["entities"]) == 2 + 5 + 5 + 5
+    # The play gate promoted the last work head (M4).
+    assert live["playable"] is True and live["stable_revision_id"] == live["revision_id"]
+    stable = [e for e in events if e["type"] == "revision.stable"]
+    assert [e["payload"]["revision_id"] for e in stable] == [live["revision_id"]]
 
     # The facade variant changed one entity; the four others are untouched.
-    last_ops = commits[-1]["payload"]["operations"]
+    last_ops = commits[-2]["payload"]["operations"]
     assert [op["entity"]["entity_id"] for op in last_ops if op["op"] == "entity.upsert"] == [
         "building-003"]
 
     # Historical snapshot of revision 2 (volumes, no roofs).
     revisions = (await client.get(
         f"/api/wf/v1/worlds/{world}/branches/{branch}/revisions", headers=headers)).json()
-    assert [r["ordinal"] for r in revisions["items"]] == [4, 3, 2, 1, 0]
+    assert [r["ordinal"] for r in revisions["items"]] == [5, 4, 3, 2, 1, 0]
     second = next(r for r in revisions["items"] if r["ordinal"] == 2)
     old = (await client.get(ids["urls"]["snapshot"], params={"revision": second["revision_id"]},
                             headers=headers)).json()
@@ -100,7 +103,7 @@ async def test_full_live_build_run(client):
         blob = await client.get(f"/api/wf/v1/blobs/{asset['sha256']}", headers=headers)
         assert blob.status_code == 200
         assert len(blob.content) == asset["size_bytes"]
-        assert blob.headers["content-type"] == "model/gltf-binary"
+        assert blob.headers["content-type"] == asset["media_type"]
         assert "immutable" in blob.headers["cache-control"]
 
 
@@ -180,8 +183,7 @@ async def test_pause_resume_cancel(client):
     await supervise(SessionLocal)
     final = (await client.get(run_url, headers=headers)).json()
     assert final["status"] == "cancelled"
-    assert [t["status"] for t in final["tasks"]] == ["succeeded", "cancelled", "cancelled",
-                                                     "cancelled"]
+    assert [t["status"] for t in final["tasks"]] == ["succeeded"] + ["cancelled"] * 5
     again = await client.post(f"{run_url}/commands", json={"command": "resume"}, headers=headers)
     assert again.status_code == 409 and again.json()["code"] == "run_terminal"
 

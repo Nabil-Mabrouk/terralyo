@@ -5,6 +5,7 @@
 
 import { apiFetch } from "../../../api";
 import type { ControlMessage, Snapshot, WorldEvent } from "../protocol/types";
+import type { PlayState } from "../runtime/playSave";
 
 const API = import.meta.env.VITE_API_URL ?? "";
 export const WF = "/api/wf/v1";
@@ -182,6 +183,14 @@ export interface CatalogueItem {
   usage?: { worlds: number; instances: number };
 }
 
+export interface PlaySaveWire {
+  revision_id: string;
+  schema_version: number;
+  state: PlayState;
+  stable_revision_id: string | null;
+  updated_at: string | null;
+}
+
 const LOCAL_BUDGET = { mode: "LOCAL_ONLY", currency: "USD", maximum: "0" };
 
 function postJson(path: string, body: unknown, idempotencyKey: string): Promise<Response> {
@@ -253,6 +262,24 @@ export const wfApi = {
   assets: async (query?: string) =>
     json<{ items: CatalogueItem[]; next_cursor: string | null }>(
       await apiFetch(`${WF}/assets?limit=200${query ? `&query=${encodeURIComponent(query)}` : ""}`),
+    ),
+  makePlayable: async (worldId: string, branchId: string, idempotencyKey: string) =>
+    json<{ run_id: string }>(
+      await postJson(`${WF}/worlds/${worldId}/branches/${branchId}/playable`, {}, idempotencyKey),
+    ),
+  /** null when this user has no save on the branch. */
+  playSave: async (worldId: string, branchId: string): Promise<PlaySaveWire | null> => {
+    const response = await apiFetch(`${WF}/worlds/${worldId}/branches/${branchId}/play-save`);
+    if (response.status === 404) return null;
+    return json<PlaySaveWire>(response);
+  },
+  putPlaySave: async (worldId: string, branchId: string, revisionId: string, state: PlayState) =>
+    json<PlaySaveWire>(
+      await apiFetch(`${WF}/worlds/${worldId}/branches/${branchId}/play-save`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ revision_id: revisionId, schema_version: 1, state }),
+      }),
     ),
   blob: async (sha256: string, signal?: AbortSignal): Promise<ArrayBuffer> => {
     const response = await apiFetch(`${WF}/blobs/${sha256}`, { signal });

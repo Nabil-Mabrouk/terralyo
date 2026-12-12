@@ -8,6 +8,7 @@ import {
 import type { RevisionCommittedPayload, SceneEntity, WorldEvent } from "../protocol/types";
 import { LiveWorld } from "../runtime/liveWorld";
 import { SceneRuntime } from "../runtime/sceneRuntime";
+import PlayView from "./PlayView";
 import { RunPanel } from "./RunPanel";
 import "./studio.css";
 
@@ -28,7 +29,7 @@ function describeEvent(event: WorldEvent): string {
     case "task.completed": return `Tâche terminée : ${String(p.title ?? "")}`;
     case "task.failed": return `Échec : ${String(p.title ?? "")} — ${String(p.error ?? "")}`;
     case "revision.committed": return `Révision : ${String(p.reason ?? "")}`;
-    case "revision.stable": return "Révision stable promue";
+    case "revision.stable": return "Révision stable promue (jouable)";
     case "run.heartbeat": return "Battement du superviseur";
     case "run.completed": return `Run ${RUN_LABEL[String(p.status)] ?? String(p.status)}`;
     case "run.paused": return "Run en pause";
@@ -123,6 +124,7 @@ function Studio({ world, branchId }: { world: WorldSummary; branchId: string }) 
   const [stats, setStats] = useState<ReturnType<SceneRuntime["stats"]> | null>(null);
   const [sound, setSound] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  const [playing, setPlaying] = useState<string | null>(null); // stable revision opened in play mode
   const navigate = useNavigate();
   const reducedMotion = useMemo(
     () => window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false, [],
@@ -229,6 +231,31 @@ function Studio({ world, branchId }: { world: WorldSummary; branchId: string }) 
     }
   }
 
+  async function makePlayable() {
+    try {
+      const accepted = await wfApi.makePlayable(world.world_id, branchId, crypto.randomUUID());
+      setRunId(accepted.run_id);
+      setNotice("Mise en jeu lancée : colliders, porte, objet, fontaine, puis validation.");
+    } catch (e) {
+      setNotice(e instanceof WFApiError ? e.message : String(e));
+    }
+  }
+
+  // The studio viewport stops rendering while the play view is open.
+  useEffect(() => {
+    runtimeRef.current?.setSuspended(playing !== null);
+    if (playing && sound) {
+      runtimeRef.current?.setAudioEnabled(false);
+      setSound(false);
+    }
+  }, [playing, sound]);
+
+  const stableId = state.live?.stable_revision_id ?? null;
+  const revisionLabel = (id: string) => {
+    const r = revisions.find((x) => x.revision_id === id);
+    return r ? `v${r.ordinal}` : id.slice(0, 8);
+  };
+
   function toggleSound() {
     runtimeRef.current?.setAudioEnabled(!sound);
     setSound(!sound);
@@ -289,9 +316,27 @@ function Studio({ world, branchId }: { world: WorldSummary; branchId: string }) 
         <span className={`wf-stream wf-stream-${state.stream}`} aria-live="polite">
           {state.stream === "open" ? "● en direct" : state.stream === "retrying" ? "◌ reconnexion…" : state.stream}
         </span>
-        <button className="wf-button-sm" disabled title="Disponible au jalon M4 (physique et contrôleur validés)">
-          Jouer
-        </button>
+        {stableId ? (
+          <button className="wf-button-sm wf-play-button" data-testid="wf-play-button"
+            title={stableId === state.live?.revision_id
+              ? "Jouer la version stable (identique à la tête de travail)"
+              : `Jouer la version stable ${revisionLabel(stableId)} ; les prévisualisations plus récentes ne sont pas jouées`}
+            onClick={() => setPlaying(stableId)}>
+            Jouer {revisionLabel(stableId)}
+          </button>
+        ) : (
+          <>
+            <button className="wf-button-sm" disabled data-testid="wf-play-button"
+              title="Aucune version stable jouable : rendez le monde jouable, la validation la promeut">
+              Jouer
+            </button>
+            <button className="wf-button-sm" disabled={busy} data-testid="wf-make-playable"
+              title={busy ? "Un run modifie ce monde" : "Ajoute colliders, porte, objet, fontaine et spawn puis valide"}
+              onClick={() => void makePlayable()}>
+              Rendre jouable
+            </button>
+          </>
+        )}
       </header>
 
       <aside className="wf-left" aria-label="Arbre du monde">
@@ -440,6 +485,11 @@ function Studio({ world, branchId }: { world: WorldSummary; branchId: string }) 
         )}
       </aside>
 
+      {playing && (
+        <PlayView worldId={world.world_id} branchId={branchId} stableRevisionId={playing}
+          latestStableId={stableId} revisionLabel={revisionLabel} onExit={() => setPlaying(null)} />
+      )}
+
       <footer className="wf-timeline" aria-label="Historique des révisions">
         <ol ref={timelineRef}>
           {timeline.map((r) => {
@@ -454,7 +504,9 @@ function Studio({ world, branchId }: { world: WorldSummary; branchId: string }) 
                 >
                   <strong>v{r.ordinal}</strong>
                   <span>{r.ordinal === 0 ? "Monde vide" : r.reason}</span>
-                  <span className="wf-muted">{r.status === "validated" ? "stable" : "prévisualisation"} · {r.entity_count} entités</span>
+                  <span className="wf-muted">
+                    {r.is_stable ? "stable jouable" : r.status === "validated" ? "validée" : "prévisualisation"} · {r.entity_count} entités
+                  </span>
                 </button>
               </li>
             );

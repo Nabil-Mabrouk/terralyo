@@ -24,6 +24,7 @@ from app.domain.worldfactory import (
     history,
     journal,
     ledger,
+    play,
     worlds,
 )
 from app.domain.worldfactory.blobs import read_authorized_blob
@@ -366,6 +367,37 @@ async def post_diagnostic(world_id: str, branch_id: str, body: dict[str, Any] = 
     response = await diagnostics.create_diagnostic(db, ctx, world_id, branch_id, body)
     await db.commit()
     return response
+
+
+@router.post("/worlds/{world_id}/branches/{branch_id}/playable", status_code=202)
+async def post_playable(world_id: str, branch_id: str,
+                        idempotency_key: str | None = Header(default=None,
+                                                             alias="Idempotency-Key"),
+                        ctx: WFContext = Depends(get_wf_context),
+                        db: AsyncSession = Depends(get_db)) -> JSONResponse:
+    """Run gameplay setup + play gate on the current work head (M4)."""
+    require_write(ctx)
+    response, status_code = await idempotent(
+        db, ctx, f"POST /worlds/{world_id}/branches/{branch_id}/playable", idempotency_key, {},
+        lambda: play.create_playable_run(db, ctx, world_id, branch_id))
+    return JSONResponse(response, status_code=status_code)
+
+
+@router.get("/worlds/{world_id}/branches/{branch_id}/play-save")
+async def get_play_save(world_id: str, branch_id: str, ctx: WFContext = Depends(get_wf_context),
+                        db: AsyncSession = Depends(get_db)) -> JSONResponse:
+    save = await play.get_save(db, ctx, world_id, branch_id)
+    return JSONResponse(save, headers={"Cache-Control": "private, no-store"})
+
+
+@router.put("/worlds/{world_id}/branches/{branch_id}/play-save")
+async def put_play_save(world_id: str, branch_id: str, body: Any = Body(...),
+                        ctx: WFContext = Depends(get_wf_context),
+                        db: AsyncSession = Depends(get_db)) -> dict:
+    # A save is the player's own state, not a world change: viewers may save too.
+    save = await play.put_save(db, ctx, world_id, branch_id, body)
+    await db.commit()
+    return save
 
 
 @router.get("/workers")

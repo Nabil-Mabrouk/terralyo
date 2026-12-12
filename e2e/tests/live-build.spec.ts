@@ -22,7 +22,7 @@ test("live build: create, watch real revisions, replay history, back to live", a
   await expect(page.getByTestId("wf-run-status")).toContainText("Terminé", { timeout: 60_000 });
   const head = await workHead(request, token, worldId);
   await expect(viewport).toHaveAttribute("data-rendered-revision", head.work_head);
-  await expect(viewport).toHaveAttribute("data-entity-count", "12");
+  await expect(viewport).toHaveAttribute("data-entity-count", "17");
   await page.waitForTimeout(1800); // let the change highlight fade for a clean capture
   await page.screenshot({ path: `${EVIDENCE}/live-final.png` });
 
@@ -44,7 +44,7 @@ test("live build: create, watch real revisions, replay history, back to live", a
   await page.waitForTimeout(300);
   await page.screenshot({ path: `${EVIDENCE}/revision-4-live.png` });
   await expect(viewport).toHaveAttribute("data-rendered-revision", head.work_head);
-  await expect(viewport).toHaveAttribute("data-entity-count", "12");
+  await expect(viewport).toHaveAttribute("data-entity-count", "17");
 
   // Selection by clicking the tree shows the inspector with the stable ID.
   await page.locator(".wf-tree button", { hasText: "Bâtiment 003" }).click();
@@ -91,7 +91,7 @@ test("reconnection: offline while the run progresses, resume without gap or resy
   const head = await workHead(request, token, created.world_id);
   await expect(viewport).toHaveAttribute("data-live-revision", head.work_head, { timeout: 45_000 });
   await expect(viewport).toHaveAttribute("data-rendered-revision", head.work_head);
-  await expect(viewport).toHaveAttribute("data-entity-count", "12");
+  await expect(viewport).toHaveAttribute("data-entity-count", "17");
   await expect(viewport).toHaveAttribute("data-resync-count", "0"); // resumed by Last-Event-ID
   // Fewer than 12 entities at load means the roofs and facade commits (at
   // least) were produced while disconnected and arrived through the stream.
