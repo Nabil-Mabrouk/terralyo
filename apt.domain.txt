@@ -1,0 +1,5 @@
+# Paquets SYSTÈME (Debian) métier de ce projet — fichier « à vous » (AGENTS.md),
+# jamais réécrit par copier update. Installés dans l'image de production et de
+# développement. Un par ligne, commentaires # permis. Vide = rien d'installé.
+# Ex. :
+#   ffmpeg

@@ -1,0 +1,11 @@
+{
+  "brief": "__PROJECT_NAME__ : __PROJECT_DESCRIPTION__\nUne landing classique, sans effets 3D, avec une capture d’email.",
+  "landing": {
+    "skin": "clean",
+    "hero_image": "",
+    "blocks": [
+      {"type": "hero", "headline": "__PROJECT_NAME__", "subhead": "__PROJECT_DESCRIPTION__", "cta_primary": {"label": "Rejoindre la liste", "target": "#email-capture"}},
+      {"type": "email_capture", "headline": "Suivez la suite du projet", "cta": "Rejoindre la liste", "field_placeholder": "votre@email.com"}
+    ]
+  }
+}

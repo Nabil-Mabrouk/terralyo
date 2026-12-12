@@ -1,0 +1,331 @@
+{
+  "nav": {
+    "learn": "Apprendre",
+    "login": "Connexion",
+    "logout": "Déconnexion"
+  },
+  "learn": {
+    "title": "Catalogue",
+    "premium": "Premium",
+    "empty": "Aucun cours pour l'instant.",
+    "detail": {
+      "back": "← Retour",
+      "loading": "Chargement…",
+      "notFound": "Introuvable."
+    },
+    "lesson": {
+      "unauthorized": "Connectez-vous pour voir cette leçon.",
+      "forbidden": "Votre compte n'a pas accès à cette leçon.",
+      "previous": "← Précédent",
+      "next": "Suivant →",
+      "progress": "Leçon {{current}} sur {{total}}"
+    }
+  },
+  "auth": {
+    "login": {
+      "title": "Connexion",
+      "email": "Adresse email",
+      "password": "Mot de passe",
+      "submit": "Se connecter",
+      "error": "Identifiants invalides",
+      "forgot": "Mot de passe oublié ?",
+      "unavailable": "Service momentanément inaccessible. Réessayez."
+    },
+    "invite": {
+      "title": "Définir votre mot de passe",
+      "subtitle": "Choisissez un mot de passe pour activer votre compte.",
+      "password": "Mot de passe",
+      "confirm": "Confirmer le mot de passe",
+      "submit": "Activer mon compte",
+      "error": "Invitation invalide",
+      "unavailable": "Service momentanément inaccessible. Réessayez."
+    },
+    "forgotPassword": {
+      "title": "Mot de passe oublié",
+      "subtitle": "Indiquez votre adresse email : si un compte existe, un lien de réinitialisation vous sera envoyé.",
+      "email": "Adresse email",
+      "submit": "Envoyer le lien",
+      "sent": "Si cette adresse correspond à un compte, un email a été envoyé.",
+      "unavailable": "Service momentanément inaccessible. Réessayez."
+    },
+    "resetPassword": {
+      "title": "Réinitialiser votre mot de passe",
+      "password": "Nouveau mot de passe",
+      "confirm": "Confirmer le mot de passe",
+      "submit": "Réinitialiser",
+      "error": "Lien invalide ou expiré",
+      "unavailable": "Service momentanément inaccessible. Réessayez."
+    },
+    "changePassword": {
+      "title": "Changer votre mot de passe",
+      "forcedNotice": "Votre mot de passe a été défini par un administrateur : choisissez-en un nouveau pour continuer.",
+      "current": "Mot de passe actuel",
+      "new": "Nouveau mot de passe",
+      "confirm": "Confirmer le mot de passe",
+      "submit": "Changer le mot de passe",
+      "error": "Mot de passe actuel incorrect",
+      "mismatch": "Les mots de passe ne correspondent pas",
+      "unavailable": "Service momentanément inaccessible. Réessayez."
+    }
+  },
+  "admin": {
+    "nav": "Admin",
+    "tabs": {
+      "fleet": "Flotte",
+      "activity": "Activité",
+      "leads": "Leads",
+      "maintenance": "Maintenance",
+      "users": "Utilisateurs",
+      "waitlist": "Waitlist",
+      "audience": "Audience ↗",
+      "security": "Sécurité",
+      "tutorials": "Tutoriels",
+      "projectLeads": "Mes leads"
+    },
+    "leads": {
+      "title": "Leads",
+      "loading": "Chargement…",
+      "empty": "Aucun lead pour ce projet.",
+      "noProjects": "Aucun projet T0 enregistré.",
+      "error": "Impossible de charger les leads.",
+      "columns": {
+        "email": "Email",
+        "source": "Source",
+        "date": "Date",
+        "verified": "Vérifié"
+      }
+    },
+    "projectLeads": {
+      "title": "Leads",
+      "loading": "Chargement…",
+      "empty": "Aucun lead pour ce projet.",
+      "error": "Impossible de charger les leads.",
+      "convert": "Convertir en compte",
+      "converted": "{{email}} a été invité·e.",
+      "convertError": "Échec de la conversion — réessayez.",
+      "columns": {
+        "email": "Email",
+        "source": "Source",
+        "date": "Date",
+        "verified": "Vérifié"
+      }
+    },
+    "maintenance": {
+      "title": "Maintenance",
+      "runsTitle": "Dernières exécutions",
+      "scheduleTitle": "Planification (lecture seule)",
+      "scheduleNote": "Modifier la fréquence se fait sur le serveur (crontab.fleet) — pas depuis ce tableau.",
+      "loading": "Chargement…",
+      "empty": "Aucune exécution enregistrée pour l'instant.",
+      "error": "Impossible de charger les exécutions.",
+      "success": "Succès",
+      "failure": "Échec",
+      "columns": {
+        "job": "Job",
+        "status": "Statut",
+        "summary": "Résumé",
+        "project": "Projet",
+        "date": "Date",
+        "frequency": "Fréquence"
+      }
+    },
+    "users": {
+      "title": "Utilisateurs",
+      "loading": "Chargement…",
+      "empty": "Aucun utilisateur pour l'instant.",
+      "error": "Impossible de charger les utilisateurs.",
+      "active": "Actif",
+      "suspended": "Suspendu",
+      "suspend": "Suspendre",
+      "reactivate": "Réactiver",
+      "you": "vous",
+      "columns": {
+        "email": "Email",
+        "role": "Rôle",
+        "status": "Statut"
+      }
+    },
+    "waitlist": {
+      "title": "Waitlist",
+      "loading": "Chargement…",
+      "empty": "Aucun compte en liste d'attente.",
+      "error": "Impossible de charger la waitlist.",
+      "invite": "Inviter",
+      "sent": "Envoyé",
+      "columns": {
+        "email": "Email"
+      }
+    },
+    "security": {
+      "title": "Sécurité",
+      "loading": "Chargement…",
+      "error": "Impossible de charger les données.",
+      "total": "Total",
+      "events": {
+        "title": "Événements récents",
+        "allSeverities": "Toutes sévérités",
+        "empty": "Aucun événement pour l'instant.",
+        "columns": {
+          "type": "Type",
+          "severity": "Sévérité",
+          "ip": "IP",
+          "path": "Page",
+          "date": "Date"
+        }
+      }
+    }
+  },
+  "fleet": {
+    "grid": {
+      "title": "Projets de la flotte",
+      "loading": "Chargement des projets…",
+      "empty": "Aucun projet enregistré pour l'instant.",
+      "error": "Impossible de charger les projets de la flotte.",
+      "columns": {
+        "name": "Projet",
+        "domain": "Domaine",
+        "status": "Statut",
+        "publishStatus": "Statut de publication",
+        "health": "Santé"
+      },
+      "sortBy": "Trier par",
+      "sortDirection": "Inverser l'ordre",
+      "noDomain": "Aucun domaine",
+      "health": {
+        "healthy": "En ligne",
+        "failing": "En panne",
+        "unknown": "Inconnue"
+      },
+      "lifecycle": {
+        "stopped": "Arrêté",
+        "maintenance": "Maintenance"
+      },
+      "githubOk": "GitHub lié — redeploy auto",
+      "githubNoWebhook": "GitHub lié — webhook manquant",
+      "githubNone": "Pas de dépôt GitHub",
+      "viewProject": "Voir →",
+      "newProject": "+ Nouveau projet"
+    },
+    "actions": {
+      "back": "← Retour à la flotte",
+      "loading": "Chargement…",
+      "notFound": "Projet introuvable.",
+      "promoteTitle": "Promotion",
+      "guardrailsPass": "Guardrails passés",
+      "humanApproved": "Approbation humaine",
+      "runPromote": "Lancer la promotion",
+      "promoted": "Promu :",
+      "notPromoted": "Non promu :",
+      "lifecycleTitle": "Cycle de vie",
+      "lifecycleState": "État actuel :",
+      "lifecycle": {
+        "normal": "en ligne",
+        "stopped": "arrêté",
+        "maintenance": "en maintenance"
+      },
+      "runStop": "Arrêter le projet",
+      "runStart": "Redémarrer le projet",
+      "runMaintenance": "Passer en maintenance",
+      "runMaintenanceClear": "Sortir de maintenance",
+      "archiveTitle": "Archivage",
+      "runArchive": "Archiver le projet",
+      "archived": "Projet archivé.",
+      "alreadyArchived": "Ce projet est déjà archivé.",
+      "githubTitle": "Intégration GitHub",
+      "githubNoRepo": "Aucun dépôt lié pour l'instant.",
+      "githubRepoLinked": "Dépôt lié :",
+      "githubWebhookOk": "Webhook push installé — redeploy automatique actif.",
+      "githubWebhookMissing": "Webhook non installé — redeploy manuel requis.",
+      "githubCreateRepo": "Créer un dépôt et déployer",
+      "githubLinkRepoLabel": "Ou lier un dépôt existant (owner/repo) :",
+      "githubLinkRepoPlaceholder": "mon-org/mon-projet",
+      "githubLinkRepo": "Lier ce dépôt"
+    },
+    "create": {
+      "title": "Créer un projet",
+      "nameLabel": "Nom du projet",
+      "namePlaceholder": "mon-projet",
+      "modulesLabel": "Modules à activer",
+      "domainLabel": "Domaine (optionnel)",
+      "githubLabel": "GitHub",
+      "githubSkip": "Pas de dépôt pour l'instant",
+      "githubCreate": "Créer un nouveau dépôt",
+      "githubPrivate": "Dépôt privé",
+      "githubLink": "Lier un dépôt existant",
+      "githubLinkPlaceholder": "mon-org/mon-projet",
+      "submit": "Créer et déployer",
+      "submitting": "Création en cours…",
+      "genericError": "La création a échoué.",
+      "doneTitle": "Projet créé",
+      "summaryGenerated": "Projet généré à partir du template.",
+      "summaryNotGenerated": "Le projet n'a pas pu être généré.",
+      "summaryRepo": "Dépôt GitHub :",
+      "summaryWebhookOk": "Webhook push installé — redeploy automatique actif.",
+      "summaryWebhookMissing": "Webhook non installé — redeploy manuel requis.",
+      "summaryPushed": "Code initial poussé vers le dépôt.",
+      "summaryNotPushed": "Le premier push a échoué — à faire à la main.",
+      "summaryDeployTriggered": "Premier déploiement déclenché.",
+      "goToProject": "Voir la fiche du projet"
+    },
+    "design": {
+      "identity": "Identité visuelle",
+      "title": "Donnez du caractère à votre projet.",
+      "intro": "Explorez les styles en situation, puis choisissez celui qui correspond à votre idée.",
+      "selected": "Sélectionné",
+      "classic": "Classique",
+      "descriptionLabel": "Votre projet en une phrase (optionnel)",
+      "descriptionPlaceholder": "Un espace pour relier les découvertes de votre équipe…",
+      "descriptionHelp": "Cette phrase et le nom du projet apparaissent dans l’aperçu et dans la page générée.",
+      "loading": "Chargement des styles…",
+      "catalogError": "La galerie est indisponible. Vérifiez la connexion au générateur.",
+      "retry": "Réessayer",
+      "empty": "Aucun style disponible.",
+      "preview": "Aperçu",
+      "interactive": "Statique ou 3D interactive",
+      "static": "Léger · sans 3D",
+      "explore": "Explorer le style",
+      "updateRequired": "Mettez à jour le dashboard pour prévisualiser ce style.",
+      "device": "Format de l’aperçu",
+      "desktop": "Ordinateur",
+      "mobile": "Mobile",
+      "close": "Fermer l’aperçu",
+      "effects": "Effets",
+      "essential": "Statique",
+      "enhanced": "3D interactive",
+      "previewHint": "contenu de départ personnalisable",
+      "loadingPreview": "Préparation de votre aperçu…",
+      "previewError": "Impossible de préparer cet aperçu. Réessayez ou rechargez la galerie.",
+      "chooseHint": "Le choix s’applique uniquement après confirmation. Vous pourrez ensuite personnaliser les contenus et le design.",
+      "choose": "Choisir",
+      "project": "Votre projet",
+      "configuration": "Modules et publication",
+      "customize": "Personnaliser",
+      "reset": "Réinitialiser",
+      "colors": "Couleurs",
+      "fonts": "Typographie",
+      "heading_font": "Police des titres",
+      "body_font": "Police du texte",
+      "originalFont": "Police du style",
+      "font_sans": "Sans-serif · Arial",
+      "font_serif": "Serif · Georgia",
+      "font_humanist": "Humaniste · Trebuchet",
+      "font_mono": "Monospace · Courier",
+      "fontHelp": "Polices système, sans téléchargement. Le rendu peut varier légèrement selon votre appareil.",
+      "contrast": "Contraste texte / fond :",
+      "lowContrast": "Contraste faible : visez au moins 4,5:1 pour le texte courant.",
+      "contrastHelp": "Ce repère concerne le texte principal, pas toutes les combinaisons de la page.",
+      "liveHelp": "Les changements sont visibles en direct. Confirmez avec « Choisir » pour les conserver."
+    }
+  },
+  "activity": {
+    "title": "Activité de la flotte",
+    "subtitle": "Fusion des événements de cycle de vie et des exécutions de maintenance — hors événements de sécurité (isolés par projet, Chap 18).",
+    "loading": "Chargement…",
+    "empty": "Aucune activité pour l'instant.",
+    "error": "Impossible de charger l'activité.",
+    "kind": {
+      "lifecycle": "Cycle de vie",
+      "maintenance": "Maintenance"
+    }
+  }
+}

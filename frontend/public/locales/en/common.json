@@ -1,0 +1,331 @@
+{
+  "nav": {
+    "learn": "Learn",
+    "login": "Sign in",
+    "logout": "Sign out"
+  },
+  "learn": {
+    "title": "Catalog",
+    "premium": "Premium",
+    "empty": "No courses yet.",
+    "detail": {
+      "back": "← Back",
+      "loading": "Loading…",
+      "notFound": "Not found."
+    },
+    "lesson": {
+      "unauthorized": "Sign in to view this lesson.",
+      "forbidden": "Your account doesn't have access to this lesson.",
+      "previous": "← Previous",
+      "next": "Next →",
+      "progress": "Lesson {{current}} of {{total}}"
+    }
+  },
+  "auth": {
+    "login": {
+      "title": "Sign in",
+      "email": "Email address",
+      "password": "Password",
+      "submit": "Sign in",
+      "error": "Invalid credentials",
+      "forgot": "Forgot your password?",
+      "unavailable": "Service temporarily unavailable. Please try again."
+    },
+    "invite": {
+      "title": "Set your password",
+      "subtitle": "Choose a password to activate your account.",
+      "password": "Password",
+      "confirm": "Confirm password",
+      "submit": "Activate my account",
+      "error": "Invalid invitation",
+      "unavailable": "Service temporarily unavailable. Please try again."
+    },
+    "forgotPassword": {
+      "title": "Forgot password",
+      "subtitle": "Enter your email address: if an account exists, a reset link will be sent to you.",
+      "email": "Email address",
+      "submit": "Send reset link",
+      "sent": "If that address matches an account, an email has been sent.",
+      "unavailable": "Service temporarily unavailable. Please try again."
+    },
+    "resetPassword": {
+      "title": "Reset your password",
+      "password": "New password",
+      "confirm": "Confirm password",
+      "submit": "Reset password",
+      "error": "Invalid or expired link",
+      "unavailable": "Service temporarily unavailable. Please try again."
+    },
+    "changePassword": {
+      "title": "Change your password",
+      "forcedNotice": "Your password was set by an administrator: choose a new one to continue.",
+      "current": "Current password",
+      "new": "New password",
+      "confirm": "Confirm password",
+      "submit": "Change password",
+      "error": "Current password incorrect",
+      "mismatch": "Passwords do not match",
+      "unavailable": "Service temporarily unavailable. Please try again."
+    }
+  },
+  "admin": {
+    "nav": "Admin",
+    "tabs": {
+      "fleet": "Fleet",
+      "activity": "Activity",
+      "leads": "Leads",
+      "maintenance": "Maintenance",
+      "users": "Users",
+      "waitlist": "Waitlist",
+      "audience": "Audience ↗",
+      "security": "Security",
+      "tutorials": "Tutorials",
+      "projectLeads": "My leads"
+    },
+    "leads": {
+      "title": "Leads",
+      "loading": "Loading…",
+      "empty": "No leads for this project.",
+      "noProjects": "No T0 project registered.",
+      "error": "Could not load the leads.",
+      "columns": {
+        "email": "Email",
+        "source": "Source",
+        "date": "Date",
+        "verified": "Verified"
+      }
+    },
+    "projectLeads": {
+      "title": "Leads",
+      "loading": "Loading…",
+      "empty": "No leads for this project.",
+      "error": "Could not load the leads.",
+      "convert": "Convert to account",
+      "converted": "{{email}} has been invited.",
+      "convertError": "Conversion failed — try again.",
+      "columns": {
+        "email": "Email",
+        "source": "Source",
+        "date": "Date",
+        "verified": "Verified"
+      }
+    },
+    "maintenance": {
+      "title": "Maintenance",
+      "runsTitle": "Recent runs",
+      "scheduleTitle": "Schedule (read-only)",
+      "scheduleNote": "Changing the frequency is done on the server (crontab.fleet) — not from this table.",
+      "loading": "Loading…",
+      "empty": "No runs recorded yet.",
+      "error": "Could not load the runs.",
+      "success": "Success",
+      "failure": "Failure",
+      "columns": {
+        "job": "Job",
+        "status": "Status",
+        "summary": "Summary",
+        "project": "Project",
+        "date": "Date",
+        "frequency": "Frequency"
+      }
+    },
+    "users": {
+      "title": "Users",
+      "loading": "Loading…",
+      "empty": "No users yet.",
+      "error": "Could not load the users.",
+      "active": "Active",
+      "suspended": "Suspended",
+      "suspend": "Suspend",
+      "reactivate": "Reactivate",
+      "you": "you",
+      "columns": {
+        "email": "Email",
+        "role": "Role",
+        "status": "Status"
+      }
+    },
+    "waitlist": {
+      "title": "Waitlist",
+      "loading": "Loading…",
+      "empty": "No accounts on the waitlist.",
+      "error": "Could not load the waitlist.",
+      "invite": "Invite",
+      "sent": "Sent",
+      "columns": {
+        "email": "Email"
+      }
+    },
+    "security": {
+      "title": "Security",
+      "loading": "Loading…",
+      "error": "Could not load the data.",
+      "total": "Total",
+      "events": {
+        "title": "Recent events",
+        "allSeverities": "All severities",
+        "empty": "No events yet.",
+        "columns": {
+          "type": "Type",
+          "severity": "Severity",
+          "ip": "IP",
+          "path": "Path",
+          "date": "Date"
+        }
+      }
+    }
+  },
+  "fleet": {
+    "grid": {
+      "title": "Fleet projects",
+      "loading": "Loading projects…",
+      "empty": "No projects registered yet.",
+      "error": "Could not load the fleet projects.",
+      "columns": {
+        "name": "Project",
+        "domain": "Domain",
+        "status": "Status",
+        "publishStatus": "Publish status",
+        "health": "Health"
+      },
+      "sortBy": "Sort by",
+      "sortDirection": "Reverse order",
+      "noDomain": "No domain",
+      "health": {
+        "healthy": "Healthy",
+        "failing": "Failing",
+        "unknown": "Unknown"
+      },
+      "lifecycle": {
+        "stopped": "Stopped",
+        "maintenance": "Maintenance"
+      },
+      "githubOk": "GitHub linked — auto redeploy",
+      "githubNoWebhook": "GitHub linked — webhook missing",
+      "githubNone": "No GitHub repository",
+      "viewProject": "View →",
+      "newProject": "+ New project"
+    },
+    "actions": {
+      "back": "← Back to fleet",
+      "loading": "Loading…",
+      "notFound": "Project not found.",
+      "promoteTitle": "Promotion",
+      "guardrailsPass": "Guardrails passed",
+      "humanApproved": "Human approved",
+      "runPromote": "Run promotion",
+      "promoted": "Promoted:",
+      "notPromoted": "Not promoted:",
+      "lifecycleTitle": "Lifecycle",
+      "lifecycleState": "Current state:",
+      "lifecycle": {
+        "normal": "online",
+        "stopped": "stopped",
+        "maintenance": "in maintenance"
+      },
+      "runStop": "Stop project",
+      "runStart": "Restart project",
+      "runMaintenance": "Switch to maintenance",
+      "runMaintenanceClear": "Exit maintenance",
+      "archiveTitle": "Archive",
+      "runArchive": "Archive project",
+      "archived": "Project archived.",
+      "alreadyArchived": "This project is already archived.",
+      "githubTitle": "GitHub Integration",
+      "githubNoRepo": "No repository linked yet.",
+      "githubRepoLinked": "Linked repository:",
+      "githubWebhookOk": "Push webhook installed — automatic redeploy active.",
+      "githubWebhookMissing": "Webhook not installed — manual redeploy required.",
+      "githubCreateRepo": "Create a repository and deploy",
+      "githubLinkRepoLabel": "Or link an existing repository (owner/repo):",
+      "githubLinkRepoPlaceholder": "my-org/my-project",
+      "githubLinkRepo": "Link this repository"
+    },
+    "create": {
+      "title": "Create a project",
+      "nameLabel": "Project name",
+      "namePlaceholder": "my-project",
+      "modulesLabel": "Modules to enable",
+      "domainLabel": "Domain (optional)",
+      "githubLabel": "GitHub",
+      "githubSkip": "No repository for now",
+      "githubCreate": "Create a new repository",
+      "githubPrivate": "Private repository",
+      "githubLink": "Link an existing repository",
+      "githubLinkPlaceholder": "my-org/my-project",
+      "submit": "Create and deploy",
+      "submitting": "Creating…",
+      "genericError": "Creation failed.",
+      "doneTitle": "Project created",
+      "summaryGenerated": "Project generated from the template.",
+      "summaryNotGenerated": "The project could not be generated.",
+      "summaryRepo": "GitHub repository:",
+      "summaryWebhookOk": "Push webhook installed — automatic redeploy active.",
+      "summaryWebhookMissing": "Webhook not installed — manual redeploy required.",
+      "summaryPushed": "Initial code pushed to the repository.",
+      "summaryNotPushed": "The initial push failed — do it manually.",
+      "summaryDeployTriggered": "Initial deploy triggered.",
+      "goToProject": "View project page"
+    },
+    "design": {
+      "identity": "Visual identity",
+      "title": "Give your project its own character.",
+      "intro": "Explore the styles in context, then choose the one that fits your idea.",
+      "selected": "Selected",
+      "classic": "Classic",
+      "descriptionLabel": "Your project in one sentence (optional)",
+      "descriptionPlaceholder": "A space to connect your team’s discoveries…",
+      "descriptionHelp": "This sentence and your project name appear in the preview and the generated page.",
+      "loading": "Loading styles…",
+      "catalogError": "The gallery is unavailable. Check the connection to the generator.",
+      "retry": "Try again",
+      "empty": "No styles available.",
+      "preview": "Preview",
+      "interactive": "Static or interactive 3D",
+      "static": "Lightweight · no 3D",
+      "explore": "Explore style",
+      "updateRequired": "Update the dashboard to preview this style.",
+      "device": "Preview format",
+      "desktop": "Desktop",
+      "mobile": "Mobile",
+      "close": "Close preview",
+      "effects": "Effects",
+      "essential": "Static",
+      "enhanced": "Interactive 3D",
+      "previewHint": "customizable starter content",
+      "loadingPreview": "Preparing your preview…",
+      "previewError": "Unable to prepare this preview. Try again or reload the gallery.",
+      "chooseHint": "Your choice only applies after confirmation. You can customize the content and design afterwards.",
+      "choose": "Choose",
+      "project": "Your project",
+      "configuration": "Modules and publishing",
+      "customize": "Customize",
+      "reset": "Reset",
+      "colors": "Colors",
+      "fonts": "Typography",
+      "heading_font": "Heading font",
+      "body_font": "Body font",
+      "originalFont": "Style default",
+      "font_sans": "Sans-serif · Arial",
+      "font_serif": "Serif · Georgia",
+      "font_humanist": "Humanist · Trebuchet",
+      "font_mono": "Monospace · Courier",
+      "fontHelp": "System fonts, no download. Rendering may vary slightly across devices.",
+      "contrast": "Text / background contrast:",
+      "lowContrast": "Low contrast: aim for at least 4.5:1 for body text.",
+      "contrastHelp": "This indicator covers the main text, not every combination on the page.",
+      "liveHelp": "Changes appear live. Confirm with “Choose” to keep them."
+    }
+  },
+  "activity": {
+    "title": "Fleet activity",
+    "subtitle": "Merged lifecycle events and maintenance runs — excludes security events (isolated per project, Chap 18).",
+    "loading": "Loading…",
+    "empty": "No activity yet.",
+    "error": "Could not load the activity feed.",
+    "kind": {
+      "lifecycle": "Lifecycle",
+      "maintenance": "Maintenance"
+    }
+  }
+}

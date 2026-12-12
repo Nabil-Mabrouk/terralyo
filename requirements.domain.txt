@@ -1,0 +1,6 @@
+# Dépendances Python MÉTIER de ce projet — fichier « à vous » (AGENTS.md),
+# jamais réécrit par copier update. Installées dans l'image avec celles du
+# châssis (requirements.txt, à ne pas modifier). Une par ligne, versions
+# épinglées de préférence. Ex. :
+#   numpy==2.1.3
+#   python-multipart==0.0.20

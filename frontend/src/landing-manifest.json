@@ -1,0 +1,23 @@
+{
+  "project": "terralyo",
+  "domain": "terralyo.gitsky.com",
+  "skin": "clean",
+  "hero_image": "",
+  "blocks": [
+  {
+    "cta_primary": {
+      "label": "Rejoindre la liste",
+      "target": "#email-capture"
+    },
+    "headline": "terralyo",
+    "subhead": "Une nouvelle id\u00e9e prend forme. D\u00e9couvrez son point de d\u00e9part et les prochaines \u00e9tapes.",
+    "type": "hero"
+  },
+  {
+    "cta": "Rejoindre la liste",
+    "field_placeholder": "votre@email.com",
+    "headline": "Suivez la suite du projet",
+    "type": "email_capture"
+  }
+]
+}

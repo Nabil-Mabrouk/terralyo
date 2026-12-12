@@ -1,0 +1,192 @@
+[
+  {
+    "id": "orbital",
+    "version": 1,
+    "name": "Orbital",
+    "description": "Encre, crème et cuivre. Une architecture modulaire en mouvement.",
+    "effects": [
+      "essential",
+      "enhanced"
+    ],
+    "entry": "./styles/orbital/Landing.tsx",
+    "guide": "design/styles/orbital.md",
+    "starter": "styles/orbital/starter.json",
+    "thumbnail": "/design/orbital.svg",
+    "default_effects": "enhanced",
+    "description_en": "Ink, cream and copper. A modular architecture in motion.",
+    "customization": {
+      "colors": [
+        {
+          "key": "background",
+          "label": "Fond",
+          "label_en": "Background",
+          "token": "--orb-bg",
+          "default": "#111411"
+        },
+        {
+          "key": "text",
+          "label": "Texte",
+          "label_en": "Text",
+          "token": "--orb-fg",
+          "default": "#f0eee6"
+        },
+        {
+          "key": "accent",
+          "label": "Accent",
+          "label_en": "Accent",
+          "token": "--orb-accent",
+          "default": "#f2956d"
+        },
+        {
+          "key": "muted",
+          "label": "Texte secondaire",
+          "label_en": "Secondary text",
+          "token": "--orb-muted",
+          "default": "#a5aaa1"
+        },
+        {
+          "key": "surface",
+          "label": "Papier",
+          "label_en": "Paper",
+          "token": "--orb-paper",
+          "default": "#e9e7de"
+        }
+      ]
+    }
+  },
+  {
+    "id": "folio",
+    "version": 1,
+    "name": "Folio",
+    "description": "Une affiche devenue page : papier ivoire, typographie éditoriale et éclat vermillon.",
+    "description_en": "A poster turned into a page: ivory paper, editorial typography and vermilion.",
+    "effects": [
+      "essential"
+    ],
+    "entry": "./styles/folio/Landing.tsx",
+    "guide": "design/styles/folio.md",
+    "starter": "styles/folio/starter.json",
+    "thumbnail": "/design/folio.svg",
+    "default_effects": "essential",
+    "customization": {
+      "colors": [
+        {
+          "key": "background",
+          "label": "Papier",
+          "label_en": "Paper",
+          "token": "--folio-paper",
+          "default": "#f2eee5"
+        },
+        {
+          "key": "text",
+          "label": "Encre",
+          "label_en": "Ink",
+          "token": "--folio-ink",
+          "default": "#26241f"
+        },
+        {
+          "key": "accent",
+          "label": "Accent",
+          "label_en": "Accent",
+          "token": "--folio-red",
+          "default": "#ba351f"
+        }
+      ]
+    }
+  },
+  {
+    "id": "prisme",
+    "version": 1,
+    "name": "Prisme",
+    "description": "Un ruban de lumière sculpté en 3D, entre bleu nuit, violet et cyan.",
+    "description_en": "A sculpted ribbon of light in 3D, between midnight blue, violet and cyan.",
+    "effects": [
+      "essential",
+      "enhanced"
+    ],
+    "entry": "./styles/prisme/Landing.tsx",
+    "guide": "design/styles/prisme.md",
+    "starter": "styles/prisme/starter.json",
+    "thumbnail": "/design/prisme.svg",
+    "default_effects": "enhanced",
+    "customization": {
+      "colors": [
+        {
+          "key": "background",
+          "label": "Fond",
+          "label_en": "Background",
+          "token": "--prism-bg",
+          "default": "#080b1b"
+        },
+        {
+          "key": "text",
+          "label": "Texte",
+          "label_en": "Text",
+          "token": "--prism-fg",
+          "default": "#f1f3ff"
+        },
+        {
+          "key": "accent",
+          "label": "Accent",
+          "label_en": "Accent",
+          "token": "--prism-accent",
+          "default": "#a69bff"
+        },
+        {
+          "key": "muted",
+          "label": "Texte secondaire",
+          "label_en": "Secondary text",
+          "token": "--prism-muted",
+          "default": "#afb7d0"
+        },
+        {
+          "key": "secondary",
+          "label": "Lumière",
+          "label_en": "Light",
+          "token": "--prism-cyan",
+          "default": "#76e4ec"
+        }
+      ]
+    }
+  },
+  {
+    "id": "legacy",
+    "version": 1,
+    "name": "Classique",
+    "name_en": "Classic",
+    "description": "Une page sobre et légère, centrée sur votre message et la liste d’attente.",
+    "description_en": "A simple, lightweight page focused on your message and waiting list.",
+    "effects": [
+      "essential"
+    ],
+    "entry": null,
+    "starter": "styles/legacy/starter.json",
+    "thumbnail": "/design/legacy.svg",
+    "default_effects": "essential",
+    "customization": {
+      "colors": [
+        {
+          "key": "background",
+          "label": "Fond",
+          "label_en": "Background",
+          "token": "--bg",
+          "default": "#ffffff"
+        },
+        {
+          "key": "text",
+          "label": "Texte",
+          "label_en": "Text",
+          "token": "--text",
+          "default": "#111111"
+        },
+        {
+          "key": "accent",
+          "label": "Accent",
+          "label_en": "Accent",
+          "token": "--color-primary",
+          "default": "#4f46e5"
+        }
+      ]
+    }
+  }
+]

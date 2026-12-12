@@ -1,0 +1,7 @@
+/* Two class/attribute selectors override the style's heading shorthand rules. */
+.folio[data-heading-font] :is(h1,h2,h3,em),
+.prisme[data-heading-font] :is(h1,h2,h3,em),
+.orbital[data-heading-font] :is(h1,h2,h3,em),
+.landing[data-heading-font] :is(h1,h2,h3,em) {
+  font-family: var(--design-heading-font);
+}

@@ -1,0 +1,29 @@
+{
+  "brief": "__PROJECT_NAME__ : __PROJECT_DESCRIPTION__\nDirection Orbital : une structure modulaire, un accent cuivre et des contenus à préciser avec les preuves du projet. Aucune fonctionnalité ni preuve commerciale n'est présumée.",
+  "content": {
+    "brand": "__PROJECT_NAME__",
+    "eyebrow": "UN NOUVEAU PROJET PREND FORME",
+    "headline": "Une idée.\nUn nouveau",
+    "accent": "départ.",
+    "description": "__PROJECT_DESCRIPTION__",
+    "primary": {"label": "Découvrir le projet", "target": "#workflow"},
+    "secondary": {"label": "Voir les principes", "target": "#architecture"},
+    "scene_labels": ["Une intention", "Des connexions", "Une direction"],
+    "chapters": [
+      {"title": "Partir d’une intention.", "description": "Un point de départ pour préciser le problème et les personnes auxquelles ce projet s’adresse.", "label": "LE POINT DE DÉPART", "lines": ["Le besoin à comprendre", "Les usages à explorer", "Les questions à poser"]},
+      {"title": "Donner forme à l’idée.", "description": "Explorer les possibilités, relier les observations et construire une proposition claire.", "label": "L’EXPLORATION", "lines": ["Les hypothèses de travail", "Les premières pistes", "Les retours à recueillir"]},
+      {"title": "Choisir la prochaine étape.", "description": "Avancer avec une direction explicite et des décisions qui restent ouvertes à la discussion.", "label": "LA SUITE", "lines": ["Une priorité à définir", "Les éléments à valider", "Un prochain pas concret"]}
+    ],
+    "features": [
+      {"title": "Une intention claire.", "description": "Partir d’un besoin réel et lui donner une place centrale dans le projet."},
+      {"title": "Des idées à relier.", "description": "Construire une proposition cohérente à partir des questions et des observations."},
+      {"title": "Un chemin à construire.", "description": "Préciser les prochaines étapes à mesure que le projet prend forme."}
+    ],
+    "faq": [
+      {"question": "Où en est ce projet ?", "answer": "Cette page présente un projet en préparation. Ses fonctionnalités et ses modalités d’accès restent à préciser."},
+      {"question": "Puis-je déjà utiliser le produit ?", "answer": "Aucun service utilisable n’est annoncé sur cette première présentation. Cette page sera enrichie lorsque les prochaines étapes seront définies."}
+    ],
+    "closing": {"headline": "La suite commence par une idée.", "description": "Découvrez les principes du projet et son point de départ."},
+    "footer": "__PROJECT_NAME__ · Un projet en préparation."
+  }
+}

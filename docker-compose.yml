@@ -1,0 +1,269 @@
+# docker-compose.yml — PRODUCTION, généré pour terralyo.
+#
+# Le développement utilise docker-compose.dev.yml (hot-reload, ports exposés,
+# db exposée pour DBeaver). Ici : images buildées, rien d'exposé hors Traefik.
+#
+# Labels Traefik pointant vers le domaine du projet ; proxy-net est le réseau
+# partagé de toute la flotte (Chap 1). internal-net est privé et isolé : la db
+# n'y est JAMAIS joignable depuis Internet (Chap 23 §2.3).
+#
+# Ne pas éditer à la main : modifier le template du générateur.
+services:
+  frontend:
+    build:
+      # Un seul chemin de build pour tous les projets (Chap 24 — décision
+      # produit : cohérence du stack, réutilisation du code, plutôt que jeter
+      # la vitrine et repartir de zéro selon les modules activés).
+      context: ./frontend
+      args:
+        # Vite inline VITE_API_URL dans le bundle au BUILD (Chap 21) : l'URL de
+        # l'API doit donc arriver ici, pas dans environment:.
+        VITE_API_URL: "https://api.terralyo.gitsky.com"
+    container_name: terralyo_frontend
+    restart: unless-stopped
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.frontend-terralyo.rule=Host(`terralyo.gitsky.com`)"
+      - "traefik.http.routers.frontend-terralyo.entrypoints=websecure"
+      - "traefik.http.routers.frontend-terralyo.tls.certresolver=letsencrypt"
+      - "traefik.http.services.frontend-terralyo.loadbalancer.server.port=3000"
+    networks:
+      - proxy-net
+      - internal-net
+    depends_on:
+      - backend
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "50m"
+        max-file: "5"
+
+  backend:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: terralyo_backend
+    restart: unless-stopped
+    env_file:
+      - .env
+      # .env.local n'existe pas pour un projet sans credential opérateur
+      # (Chap 23) — `required: false` évite l'échec de `docker compose up`
+      # que provoquerait un `env_file:` classique pointant sur un fichier
+      # absent (comportement par défaut de Compose : erreur, pas un skip
+      # silencieux). Contient les credentials sans valeur dérivable à la
+      # génération (jeton GitHub, SMTP...) ; jamais lu par Compose pour SA
+      # PROPRE substitution ${VAR} (volumes ci-dessous) — seul .env l'est.
+      - path: .env.local
+        required: false
+    environment:
+      # Chaque projet a SON conteneur PostgreSQL, sans exception (isolation
+      # CPU/IO et plafond de connexions par projet — Chap 18 §2).
+      - DATABASE_URL=postgresql+asyncpg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
+      - SECRET_KEY=${SECRET_KEY}
+      - ENVIRONMENT=production
+      # Commit déployé, fourni par deploy-on-push.sh ; `unknown` si le
+      # conteneur est recréé autrement (rotate_*.sh, compose up manuel).
+      - GIT_SHA=${GIT_SHA:-unknown}
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.backend-terralyo.rule=Host(`api.terralyo.gitsky.com`)"
+      - "traefik.http.routers.backend-terralyo.entrypoints=websecure"
+      - "traefik.http.routers.backend-terralyo.tls.certresolver=letsencrypt"
+      - "traefik.http.services.backend-terralyo.loadbalancer.server.port=8000"
+      # Rate limiting du login AU NIVEAU INFRA (doctrine Chap 14 : l'app
+      # journalise, Traefik/fail2ban bloquent). Routeur dédié plus prioritaire
+      # que le routeur backend, même service : seule /api/auth/login est
+      # limitée — chaque essai coûte un hachage argon2, sans limite c'est du
+      # credential stuffing et un DoS CPU à bas coût. Inconditionnel : l'auth
+      # est core, présente dans tout projet (Chap 2 §1).
+      - "traefik.http.middlewares.authlimit-terralyo.ratelimit.average=5"
+      - "traefik.http.middlewares.authlimit-terralyo.ratelimit.period=1m"
+      - "traefik.http.middlewares.authlimit-terralyo.ratelimit.burst=10"
+      - "traefik.http.routers.authlimit-terralyo.rule=Host(`api.terralyo.gitsky.com`) && Path(`/api/auth/login`)"
+      - "traefik.http.routers.authlimit-terralyo.entrypoints=websecure"
+      - "traefik.http.routers.authlimit-terralyo.tls.certresolver=letsencrypt"
+      - "traefik.http.routers.authlimit-terralyo.priority=100"
+      - "traefik.http.routers.authlimit-terralyo.middlewares=authlimit-terralyo"
+      - "traefik.http.routers.authlimit-terralyo.service=backend-terralyo"
+      # Même raisonnement que authlimit ci-dessus (round sécurité ai-qube,
+      # 2026-10-30) : forgot-password et reset-password n'étaient pas
+      # limitées alors qu'elles coûtent aussi un hachage/l'envoi d'un email —
+      # énumération de comptes et abus d'envoi sans cette limite.
+      - "traefik.http.middlewares.pwresetlimit-terralyo.ratelimit.average=5"
+      - "traefik.http.middlewares.pwresetlimit-terralyo.ratelimit.period=1m"
+      - "traefik.http.middlewares.pwresetlimit-terralyo.ratelimit.burst=10"
+      - "traefik.http.routers.pwresetlimit-terralyo.rule=Host(`api.terralyo.gitsky.com`) && (Path(`/api/auth/forgot-password`) || Path(`/api/auth/reset-password`))"
+      - "traefik.http.routers.pwresetlimit-terralyo.entrypoints=websecure"
+      - "traefik.http.routers.pwresetlimit-terralyo.tls.certresolver=letsencrypt"
+      - "traefik.http.routers.pwresetlimit-terralyo.priority=100"
+      - "traefik.http.routers.pwresetlimit-terralyo.middlewares=pwresetlimit-terralyo"
+      - "traefik.http.routers.pwresetlimit-terralyo.service=backend-terralyo"
+      # Inscriptions (audit f-ynd, 2026-11-26) : /api/auth/register et
+      # /api/auth/accept-invite coûtent un hachage argon2 et créent une ligne
+      # en base — sans limite, création de comptes en masse et DoS CPU. La
+      # règle couvre AUSSI toute inscription métier nommée /api/<nom>/register
+      # (convention AGENTS.md, ex. /api/fynd/register) : un seul segment entre
+      # /api/ et /register, donc jamais /api/fleet/projects/register (M2M,
+      # gardé par jeton). `$$` = `$` littéral (échappement Compose).
+      - "traefik.http.middlewares.signuplimit-terralyo.ratelimit.average=5"
+      - "traefik.http.middlewares.signuplimit-terralyo.ratelimit.period=1m"
+      - "traefik.http.middlewares.signuplimit-terralyo.ratelimit.burst=10"
+      - "traefik.http.routers.signuplimit-terralyo.rule=Host(`api.terralyo.gitsky.com`) && (Path(`/api/auth/register`) || Path(`/api/auth/accept-invite`) || PathRegexp(`^/api/[^/]+/register$$`))"
+      - "traefik.http.routers.signuplimit-terralyo.entrypoints=websecure"
+      - "traefik.http.routers.signuplimit-terralyo.tls.certresolver=letsencrypt"
+      - "traefik.http.routers.signuplimit-terralyo.priority=100"
+      - "traefik.http.routers.signuplimit-terralyo.middlewares=signuplimit-terralyo"
+      - "traefik.http.routers.signuplimit-terralyo.service=backend-terralyo"
+      # robots.txt et sitemap.xml sur le DOMAINE PUBLIC (audit SEO 2026-12-07).
+      # Le backend les génère, mais seul api.<domaine> l'atteignait : sur le
+      # domaine public, `serve` (SPA) renvoyait la page d'accueil en HTML, et
+      # aucun moteur ne trouvait le sitemap. Routeur sur l'hôte du FRONTEND,
+      # plus prioritaire que le routeur frontend, servi par le backend.
+      - "traefik.http.routers.seo-terralyo.rule=Host(`terralyo.gitsky.com`) && (Path(`/robots.txt`) || Path(`/sitemap.xml`))"
+      - "traefik.http.routers.seo-terralyo.entrypoints=websecure"
+      - "traefik.http.routers.seo-terralyo.tls.certresolver=letsencrypt"
+      - "traefik.http.routers.seo-terralyo.priority=100"
+      - "traefik.http.routers.seo-terralyo.service=backend-terralyo"
+    networks:
+      - proxy-net
+      - internal-net
+      # Lecture directe de services partagés : fleet (onglet Leads, toute la
+      # flotte), module_leads (vue projet-locale du landing collector) et module_agentic
+      # (llm-proxy partagé, Chap 18 — oubli corrigé le 2026-11-21) en ont
+      # besoin — un projet ordinaire sans aucun d'eux n'a aucune raison de
+      # joindre ce réseau interne à la flotte. Backend SEUL : le worker joint
+      # le proxy par llm-net, jamais par ce réseau (Chap 1).
+      - shared-services-net
+    depends_on:
+      db:
+        condition: service_healthy
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "50m"
+        max-file: "5"
+
+  db:
+    image: postgres:16.3-alpine
+    container_name: terralyo_db
+    restart: unless-stopped
+    environment:
+      - POSTGRES_USER=${POSTGRES_USER}
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD}
+      - POSTGRES_DB=${POSTGRES_DB}
+    volumes:
+      - db_data:/var/lib/postgresql/data
+    # Aucun `ports:` : la db reste strictement sur internal-net (Chap 23 §2.3).
+    networks:
+      - internal-net
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "100m"
+        max-file: "3"
+
+  migrate:
+    # Service éphémère : applique core + chaînes des modules activés, puis sort.
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: terralyo_migrate
+    command: python -m scripts.migrate
+    env_file:
+      - .env
+      # Réglages opérateur des migrations (ex. DOMAIN_VERSION_TABLE, Chap 4) :
+      # même source que backend/worker. Bug réel (f-ynd, 2026-11-23) : sans
+      # cette ligne, une valeur posée dans .env.local était ignorée ici.
+      - path: .env.local
+        required: false
+    environment:
+      - DATABASE_URL=postgresql+asyncpg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
+    networks:
+      - internal-net
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: "no"
+
+  worker:
+    # Cycle métier long-vivant (allocation/trading/bulletin, etc. — projet,
+    # app/domain/worker_cycle.py). Même image que backend/migrate ; seule la
+    # commande change (Dockerfile documenté pour cet usage : "les flags du
+    # .env décident À L'EXÉCUTION").
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: terralyo_worker
+    command: python -m app.modules.worker.runner
+    restart: unless-stopped
+    # Un cycle métier peut prendre plusieurs dizaines de secondes (I/O externe :
+    # API d'exchange, appels LLM pour le bulletin). Le défaut Docker (10s) ne
+    # laisse pas le temps à runner.py de finir son cycle en cours après SIGTERM
+    # avant SIGKILL — 90s donne une marge raisonnable sans bloquer longtemps
+    # un redeploy (déclenché à CHAQUE push, pas seulement ceux qui touchent
+    # le worker : docker compose up -d --build reconstruit tous les services).
+    stop_grace_period: 90s
+    # Plafond mémoire (project.worker_memory, défaut 1g, 2026-11-29) : la RAM
+    # du VPS est partagée par toute la flotte. memswap_limit = mem_limit : pas
+    # de swap pour ce conteneur — au-delà, seul le worker est tué (et relancé),
+    # jamais le Postgres partagé ni un autre projet.
+    mem_limit: 1g
+    memswap_limit: 1g
+    # Le Dockerfile sonde localhost:8000/health (process gunicorn) — worker ne
+    # sert aucun port HTTP, cette sonde échouerait toujours sans ce disable.
+    healthcheck:
+      disable: true
+    env_file:
+      - .env
+      - path: .env.local
+        required: false
+    environment:
+      - DATABASE_URL=postgresql+asyncpg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
+      - SECRET_KEY=${SECRET_KEY}
+      - ENVIRONMENT=production
+      - GIT_SHA=${GIT_SHA:-unknown}
+    # internal-net (internal: true) pour la db ; egress-net pour l'I/O
+    # externe — sans lui, aucun accès Internet (bug réel trouvé sur 0-hl).
+    # Jamais proxy-net : partagé avec toute la flotte via Traefik.
+    networks:
+      - internal-net
+      - egress-net
+      # Accès au llm-proxy partagé (Chap 1/18, demande 0-hl 2026-11-23) :
+      # réseau de shared_services où SEUL llm-proxy est branché — jamais
+      # shared-services-net, qui exposerait le Postgres de la flotte.
+      - llm-net
+    depends_on:
+      db:
+        condition: service_healthy
+
+networks:
+  proxy-net:
+    external: true
+    name: proxy-net
+  internal-net:
+    driver: bridge
+    internal: true
+  # Sortie Internet du worker uniquement — bridge propre au projet (préfixé
+  # par le nom de projet Compose), jamais partagé, aucun port publié.
+  egress-net:
+    driver: bridge
+  # Créé par shared_services (nom explicite, jamais préfixé) : doit exister
+  # avant le premier `docker compose up` du projet en prod.
+  llm-net:
+    external: true
+    name: ${LLM_NETWORK:-gitsky-llm-net}
+  # Réseau interne de shared_services (Chap 18) — jamais créé ici, seulement
+  # rejoint. Nom réel dépendant du nom de projet Compose de shared_services
+  # sur le serveur : vérifier avec `docker network ls` au premier déploiement
+  # et corriger SHARED_SERVICES_NETWORK dans .env si besoin.
+  shared-services-net:
+    external: true
+    name: ${SHARED_SERVICES_NETWORK:-shared_services_shared-services-net}
+
+volumes:
+  db_data:

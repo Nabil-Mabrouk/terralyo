@@ -1,0 +1,15 @@
+# Fins de ligne (Chap 22 : déploiement sur Ubuntu Server).
+#
+# Les scripts shell et SQL sont exécutés sur Linux : un CRLF (checkout Windows
+# avec core.autocrlf=true) fait échouer bash (« \r » collé aux tokens) et psql.
+# On force LF, dans CE dépôt (le générateur copie l'octet exact) comme dans les
+# projets générés (ce fichier y est livré).
+*.sh   text eol=lf
+*.sql  text eol=lf
+
+# Entrées Docker : lues par le démon Linux.
+Dockerfile*      text eol=lf
+.dockerignore    text eol=lf
+
+# Dépendances métier lues par le Dockerfile (requirements.domain.txt, apt.domain.txt).
+*.domain.txt     text eol=lf

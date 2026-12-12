@@ -1,0 +1,53 @@
+# Fichier géré par Copier — ne pas éditer à la main.
+# Il enregistre les réponses + la version du template (_commit, _src_path),
+# ce qui rend `copier update` possible (propagation des évolutions du template).
+_commit: 5c55dba
+_src_path: /opt/gitsky/gitsky-v2/src/generator
+branding:
+    font_family: Inter
+    primary_color: '#4F46E5'
+    primary_foreground: '#FFFFFF'
+data_models: []
+design:
+    brief: 'terralyo : Une nouvelle idée prend forme. Découvrez son point de départ
+        et les prochaines étapes.
+
+        Une landing classique, sans effets 3D, avec une capture d’email.'
+    content: {}
+    effects: essential
+    style: legacy
+    version: 1
+domain_routes: []
+fleet:
+    register: true
+landing:
+    blocks:
+    -   cta_primary:
+            label: Rejoindre la liste
+            target: '#email-capture'
+        headline: terralyo
+        subhead: Une nouvelle idée prend forme. Découvrez son point de départ et les
+            prochaines étapes.
+        type: hero
+    -   cta: Rejoindre la liste
+        field_placeholder: votre@email.com
+        headline: Suivez la suite du projet
+        type: email_capture
+    hero_image: ''
+    skin: clean
+modules:
+    admin: true
+    agentic: true
+    i18n: true
+    leads: true
+    onboarding: true
+    security_middleware: true
+    tutorials: true
+    worker: true
+postgres_password: efe5d30acccd6966a6463f0dbb093b33c91f536979765e9f8be126ef578fe04a3f9a86c1579342d598622db2650648f647b9c49ac1f7fb29116b158a1d473aab
+project:
+    description: ''
+    domain: terralyo.gitsky.com
+    name: terralyo
+secret_key: 4485eb7dcc51577059b6d843bc878aa065419fc6b35b6ba5e661a7f12f771ecc954480611c5b0fb3a5ce09785c1c6ee25317b1a39982fa735cef760daa3d074d
+

@@ -1,0 +1,6 @@
+/* Liens de compte des landings stylées : héritent de la couleur et de la
+   police du style ; surchargeables dans project.css (.gs-account). */
+.gs-account { display: flex; align-items: center; gap: 20px; font-size: 13px; white-space: nowrap; }
+.gs-account a, .gs-account button { color: inherit; font: inherit; background: none; border: 0; padding: 0; cursor: pointer; text-decoration: none; }
+.gs-account a:hover, .gs-account button:hover { text-decoration: underline; text-underline-offset: 4px; }
+@media (max-width: 700px) { .gs-account { gap: 12px; font-size: 12px; } }
