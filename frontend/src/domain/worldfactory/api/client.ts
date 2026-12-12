@@ -83,19 +83,76 @@ export interface RunTask {
   title: string;
   status: string;
   attempts: number;
+  max_attempts: number;
   weight: number;
   error: string | null;
+  key: string | null;
+  capability: string;
+  timeout_seconds: number;
+  depends_on: string[];
+  progress: { fraction: number | null; message: string } | null;
+  has_checkpoint: boolean;
+  /** Supervisor view of an in-flight task: lease alive + recent signal. */
+  liveness: {
+    state: "active" | "silent" | "lost";
+    silent_for_s: number;
+    elapsed_s: number;
+    worker: string | null;
+    timeout_s: number;
+  } | null;
 }
 
 export interface RunState {
   run_id: string;
   status: string;
   kind: string;
+  blocked_reason: string | null;
   budget: { mode: string; currency: string; maximum: string };
-  progress: { accepted_weight: number; total_weight: number; ratio: number };
+  progress: {
+    accepted_weight: number; total_weight: number; ratio: number;
+    tasks_done: number; tasks_total: number;
+  };
   error: string | null;
+  started_at: string | null;
+  finished_at: string | null;
   last_heartbeat_at: string | null;
+  last_summary_at: string | null;
   tasks: RunTask[];
+}
+
+/** Ledger figures are exact decimal strings (never floats). */
+export interface CostLine {
+  call_id: string;
+  task_id: string | null;
+  task_title: string | null;
+  purpose: string;
+  provider: string;
+  model: string;
+  local: boolean;
+  status: "reserved" | "settled" | "unknown" | "refused" | "released";
+  currency: string;
+  reserved: string | null;
+  computed: string | null;
+  billed: string | null;
+  reason: string | null;
+  error: string | null;
+  duration_ms: number | null;
+}
+
+export interface RunCosts {
+  run_id: string;
+  mode: string;
+  currency: string;
+  maximum: string;
+  computed: string;
+  reserved: string;
+  billed: string;
+  unknown: { count: number; reserved: string };
+  local_calls: number;
+  external_calls: number;
+  refused_calls: number;
+  scopes: { kind: string; cap: string; available: string; blocked_reason: string | null }[];
+  lines: CostLine[];
 }
 
 export interface EditAccepted {
@@ -164,6 +221,7 @@ export const wfApi = {
       await apiFetch(`${WF}/worlds/${worldId}/branches/${branchId}/revisions?limit=200`),
     ),
   run: async (runId: string) => json<RunState>(await apiFetch(`${WF}/runs/${runId}`)),
+  costs: async (runId: string) => json<RunCosts>(await apiFetch(`${WF}/runs/${runId}/costs`)),
   command: async (runId: string, command: "pause" | "resume" | "cancel") =>
     json<RunState>(
       await apiFetch(`${WF}/runs/${runId}/commands`, {

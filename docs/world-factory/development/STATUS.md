@@ -1,11 +1,100 @@
 # État du développement — terralyo (World Factory sur châssis GitSky)
 
-- Jalon courant : **M2 livré** (catalogue, retouches locales, rollback, fork) sur la tranche procédurale M1, sans IA. Ni photoréaliste, ni géographique, ni jouable : `Jouer` reste désactivé.
+- Jalon courant : **M3 livré**. Il ajoute le superviseur indépendant, les runs en DAG, le worker CPU tuable, le ledger Decimal et la passerelle modèle fail closed. Il s'appuie sur M2 (catalogue, retouches locales, rollback, fork) et sur la tranche procédurale M1. Toujours sans IA. Le monde n'est ni photoréaliste, ni géographique, ni jouable : `Jouer` reste désactivé.
 - Mode runtime : LOCAL_ONLY, plafond externe 0 USD ; aucun appel IA, aucune clé dans le dépôt.
 - Adaptations au châssis : [ADR-terralyo-0001](ADR-terralyo-0001-chassis.md). Les règles du châssis (`AGENTS.md`, `MODULES.md` racine) priment.
 - Accès : studio `/studio` derrière connexion, `WF_MIN_ROLE=admin`.
 
 ## Journal des sessions
+
+### 2026-12-12 — Claude Code (Opus 5.5) — D017–D021 (M3) — statut : gate M3 vérifiée en local
+**Livré** (décisions : [ADR-terralyo-0003](ADR-terralyo-0003-m3-supervision-ledger.md), migration `0003_wf`)
+- Runs en DAG :
+  - clés, dépendances, capacité et timeout par étape ; plan validé (aucun cycle) ;
+  - réclamation seulement quand les dépendances ont réussi, branches parallèles ;
+  - un échec marque ses dépendants `skipped`, et le run se termine.
+- Superviseur en boucle propre, indépendante de l'exécution :
+  - `run.heartbeat` toutes les 30 s, avec l'état de chaque tâche en vol (`active` / `silent` / `lost`) ;
+  - `run.summary` par gabarit toutes les 120 s ; progression et `checkpoint.saved` réels ;
+  - reprise des baux expirés.
+- Exécuteurs concurrents (`WF_WORKER_CONCURRENCY`) :
+  - annulation en vol (processus tué), timeout par tâche ;
+  - arrêt propre : les tâches reviennent aussitôt à la file ;
+  - registre des workers (`GET /workers`).
+- Run `blocked` en attente de décision : `resume` réévalue la politique, `cancel` libère la branche.
+- Ledger Decimal multi-scope (tenant, run) :
+  - réservation sous verrou ordonné, puis appel hors transaction ;
+  - `unknown` maintenu jusqu'au rapprochement (`POST /runs/{id}/costs/reconcile`, owner) ;
+  - dépassement enregistré et bloquant, alertes 50 / 80 / 95 % ;
+  - `GET /runs/{id}/costs` réel.
+- Passerelle modèle :
+  - LOCAL_ONLY : aucun fournisseur externe appelé ;
+  - refus si tarif absent, tarif synthétique hors test, devise différente ou borne incalculable ;
+  - réponse `settled` rejouée sans nouvel appel ;
+  - fournisseurs : `local-rules/intent-fr@1` (coût API nul), et `mock-paid` synthétique réservé aux tests.
+- Runs de diagnostic (`WF_DIAGNOSTICS`, désactivé par défaut) : SHA-256 itéré dans un processus `spawn`, reprenable depuis le checkpoint.
+- Studio :
+  - panneau de run : progression pondérée, dépendances, barre de progression, « silencieux depuis … — worker vivant », dernier signal du superviseur, résumé ;
+  - bandeau « Run bloqué » avec Réessayer / Annuler ;
+  - budget : mode, calculé, réservé, plafond, inconnu, détail des appels ;
+  - coût externe dans la barre d'en-tête.
+- Correctifs :
+  - course à la création du tenant personnel : 500 à la première visite sur base vierge, présent depuis M0, vu en E2E ;
+  - double séquence d'événement lors de la reprise de plusieurs baux sur une branche : vu au crash réel ;
+  - SQLite : séquences d'événements sous écriture concurrente ;
+  - cadence des battements et résumés tenue comme borne supérieure.
+
+**Commandes réellement exécutées et résultats**
+- `pytest tests/domain` (avant les correctifs du temps réel) : PostgreSQL local 67 passed ; SQLite 65 passed, 2 skipped (verrous de ligne PostgreSQL). `tests/domain/test_m3.py` compte aujourd'hui 25 tests :
+  - DAG : validation, branches parallèles, échec → dépendants ignorés ;
+  - timeout : processus interrompu en moins de 5 s ;
+  - worker silencieux : battements `silent` avec le worker identifié, au moins 2 résumés, écart ≤ cadence + 1 s ;
+  - annulation : processus tué en moins de 5 s ;
+  - crash : checkpoint, bail expiré, reprise exacte (digest identique au calcul ininterrompu), un seul `task.completed` ;
+  - deux baux expirés sur une même branche, repris en une seule passe ;
+  - fencing des écritures de progression et de checkpoint ;
+  - LOCAL_ONLY : fournisseur payant appelé 0 fois, run bloqué puis annulé, branche libérée ;
+  - rejeu d'un appel `settled` après crash : 1 seul appel fournisseur ;
+  - deux réservations concurrentes sous un plafond tenant pour une seule : une `settled`, une `refused` (PostgreSQL) ;
+  - timeout fournisseur : réservation maintenue, pas de retry aveugle ; rapprochement idempotent (409 sur un autre montant) ; nouvelle tentative = nouvelle réservation (`retry_of`) ;
+  - usage absent, catégorie non mappée ou erreur incertaine → `unknown` ;
+  - rejet non facturé → réservation libérée ;
+  - dépassement → enregistré en totalité, nouveaux appels bloqués ;
+  - tarif absent ou synthétique refusé ;
+  - fixture de coût exacte (0,0068) ; Decimal exact en base ;
+  - isolation tenant des coûts ;
+  - course sur le tenant personnel : test déterministe, en échec sans le correctif.
+- `alembic` :
+  - `0003_wf` : upgrade, downgrade puis upgrade sur PostgreSQL vierge ; `alembic -n domain check` : aucun écart ;
+  - upgrade sur la base E2E existante (196 tâches M1/M2) : clés d'étape remplies depuis le handler, capacité `cpu`, timeout 300.
+- Front :
+  - `npm run typecheck` OK, `npm run build` OK ;
+  - `npm run test` : 165/168, mêmes 3 échecs châssis `App.test.tsx` ;
+  - `RunPanel.test.tsx` (3) dans les tests du domaine (8/8).
+- `e2e/` Playwright sur base vierge : 5/5 (M1 ×3, M2, `m3-supervision.spec.ts`) ; 0 erreur 5xx sur 531 requêtes API. Preuves `evidence/M3/` : `silent-worker.png`, `dag-completed.png`, `cpu-progress.png`, `cancelled.png`, `local-only-blocked.png`.
+- Vérification en temps réel, cadences par défaut (30 s, 120 s, silence 90 s), avec la pile locale réelle (`evidence/M3/realtime-*.json`) :
+  - **Worker silencieux** (run de diagnostic de 300 s calibrées, 255 s réelles) :
+    - battements à intervalle ≤ 28,7 s ;
+    - résumés à 118,8 s puis 236,4 s ;
+    - 5 battements marquent la tâche `silent` avec son worker identifié ;
+    - 0 `task.progress` de la tâche silencieuse ; séquences contiguës ; run `succeeded`.
+    - Une première passe montrait des écarts de 121 s et 38 s : un claim ou une complétion réarmait l'horloge des battements, et aucune marge n'était prévue pour la période de la boucle. Corrigé : l'horloge ne dépend plus que des battements eux-mêmes, avec un léger déclenchement anticipé.
+  - **Crash** : worker, processus de calcul et API tués par `taskkill /F` pendant un DAG à deux tâches CPU parallèles (CPU A à 30 % avec checkpoint), puis relancés.
+    - Bail expiré ; reprise par un nouveau processus worker depuis le checkpoint : CPU A à 40 920 000 sur 125 436 539 itérations, CPU B à 40 560 000 sur 41 812 179.
+    - Un seul `task.completed` par tâche, 2 tentatives ; étape modèle exécutée une fois ; séquences contiguës.
+    - Digest de CPU B recalculé sans interruption : identique (`fd39f54ede9997f8`).
+    - Ce test a révélé un défaut : avec deux baux expirés sur une même branche, la reprise attribuait deux fois la même séquence d'événement. La transaction échouait à chaque passe, et le run restait bloqué. Cause : le châssis a `autoflush=False`, et la relecture de branche écrasait l'incrément non flushé. Corrigé (`lock_branch` flushe d'abord) et couvert par un test.
+- Après ces deux correctifs : pytest PostgreSQL 68 passed, SQLite 66 passed, 2 skipped ; Playwright 5/5 à nouveau, 0 erreur 5xx sur 469 requêtes, 0 trace d'erreur côté worker.
+
+**Coût** : développement inconnu ; runtime 0 USD (aucun appel externe ; les seules lignes du ledger sont locales ou refusées).
+
+**Limites**
+- Aucun adaptateur fournisseur réel ni tarif officiel : tout appel externe est refusé en production (pas de tarif, fournisseur synthétique non enregistré). Les adaptateurs réels viennent avec M7, sur autorisation explicite.
+- Protocole worker distant HTTP (worker Blender sur le PC de l'utilisateur) reporté à M5. Le worker actuel accède directement à la base, comme le conteneur worker du châssis.
+- Aucune commande pour lever un blocage de dépassement ; aucun rapprochement de facture exportée (seulement par ligne, à la main).
+- Non vérifié en production avant ce push : migration `0003_wf`, worker M3 (le conteneur worker du châssis doit tourner).
+
+**Prochaines actions** : M4 — runtime jouable (Rapier, entrées, interactions, stable head) (D022–D025).
 
 ### 2026-12-12 — Claude Code (Opus 5.5) — D012–D016 (M2) — statut : gate M2 vérifiée en local
 **Livré** (décisions : [ADR-terralyo-0002](ADR-terralyo-0002-m2-catalogue-patches.md))

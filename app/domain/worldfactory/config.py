@@ -28,9 +28,32 @@ class WFSettings(BaseSettings):
 
     # Worker / supervisor.
     worker_poll_seconds: float = 1.0
-    lease_seconds: int = 60
-    heartbeat_seconds: int = 30
-    summary_seconds: int = 120
+    lease_seconds: float = 60
+    heartbeat_seconds: float = 30
+    summary_seconds: float = 120
+    # Supervisor loop runs on its own, independent of task execution.
+    supervisor_interval_seconds: float = 1.0
+    # A running task with a live lease but no progress for this long is "silent".
+    silence_seconds: float = 90
+    default_task_timeout_seconds: int = 300
+    # How often an executing worker checks for cancel / extends its lease.
+    control_poll_seconds: float = 1.0
+    # task.progress events are coalesced to at most one per interval per task.
+    progress_event_min_seconds: float = 2.0
+    worker_concurrency: int = 2
+    worker_capabilities: str = "cpu"
+
+    # Budget / model gateway (docs/world-factory/contracts/budget.md).
+    # Tenant cap in the run currency; 0 = no external spending at all.
+    tenant_budget_cap: str = "0"
+    budget_alert_ratios: str = "0.5,0.8,0.95"
+    provider_timeout_seconds: float = 30.0
+    # Test-only switches: synthetic rate cards and the mock paid provider are
+    # never usable in production (ENVIRONMENT=production refuses them).
+    allow_synthetic_rates: bool = False
+    mock_providers: bool = False
+    # Admin diagnostic runs (real CPU work, silent phases) for ops checks.
+    diagnostics: bool = False
 
     # Quotas (MVP).
     max_worlds_per_tenant: int = 50

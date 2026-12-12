@@ -1,0 +1,155 @@
+{
+  "scenario": "worker process and API killed (taskkill /F) during a CPU task, both restarted",
+  "run_id": "e4b961b4-1395-45d2-a867-9a55f4a1d6c2",
+  "status": "succeeded",
+  "progress_at_kill": {
+    "message": "SHA-256 itéré : 37 840 000/125 436 539",
+    "event_at": "2026-12-12T18:58:22.735256+00:00",
+    "fraction": 0.3017
+  },
+  "task": {
+    "key": "cpu_a",
+    "status": "succeeded",
+    "attempts": 2
+  },
+  "task_events": [
+    [
+      "task.started",
+      1,
+      "local-pc-25460-37fb03",
+      null,
+      false
+    ],
+    [
+      "checkpoint.saved",
+      1,
+      null,
+      null,
+      null
+    ],
+    [
+      "checkpoint.saved",
+      1,
+      null,
+      null,
+      null
+    ],
+    [
+      "checkpoint.saved",
+      1,
+      null,
+      null,
+      null
+    ],
+    [
+      "checkpoint.saved",
+      1,
+      null,
+      null,
+      null
+    ],
+    [
+      "checkpoint.saved",
+      1,
+      null,
+      null,
+      null
+    ],
+    [
+      "checkpoint.saved",
+      1,
+      null,
+      null,
+      null
+    ],
+    [
+      "task.failed",
+      1,
+      null,
+      "worker lease expired",
+      null
+    ],
+    [
+      "task.started",
+      2,
+      "local-pc-25616-7b1805",
+      null,
+      true
+    ],
+    [
+      "checkpoint.saved",
+      2,
+      null,
+      null,
+      null
+    ],
+    [
+      "checkpoint.saved",
+      2,
+      null,
+      null,
+      null
+    ],
+    [
+      "checkpoint.saved",
+      2,
+      null,
+      null,
+      null
+    ],
+    [
+      "checkpoint.saved",
+      2,
+      null,
+      null,
+      null
+    ],
+    [
+      "checkpoint.saved",
+      2,
+      null,
+      null,
+      null
+    ],
+    [
+      "checkpoint.saved",
+      2,
+      null,
+      null,
+      null
+    ],
+    [
+      "checkpoint.saved",
+      2,
+      null,
+      null,
+      null
+    ],
+    [
+      "task.completed",
+      null,
+      null,
+      null,
+      null
+    ]
+  ],
+  "completed_events_for_task": 1,
+  "tasks": [
+    [
+      "cpu_a",
+      "succeeded",
+      2
+    ],
+    [
+      "cpu_b",
+      "succeeded",
+      2
+    ],
+    [
+      "model",
+      "succeeded",
+      1
+    ]
+  ],
+  "sequences_contiguous": true
+}

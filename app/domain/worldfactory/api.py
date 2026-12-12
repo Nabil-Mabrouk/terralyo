@@ -17,12 +17,20 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import SessionLocal, get_db
 from app.core.models import User
-from app.domain.worldfactory import catalogue, edits, history, journal, worlds
+from app.domain.worldfactory import (
+    catalogue,
+    diagnostics,
+    edits,
+    history,
+    journal,
+    ledger,
+    worlds,
+)
 from app.domain.worldfactory.blobs import read_authorized_blob
 from app.domain.worldfactory.config import get_wf_settings
 from app.domain.worldfactory.errors import WFError, WFRoute, not_found
 from app.domain.worldfactory.idempotency import idempotent
-from app.domain.worldfactory.models import Event, Membership, Run, Task, World
+from app.domain.worldfactory.models import Event, Membership, Run, Task, Worker, World, utcnow
 from app.domain.worldfactory.runs import command_run, run_wire
 from app.domain.worldfactory.tenancy import (
     WFContext,
@@ -320,10 +328,65 @@ async def post_run_command(run_id: str, body: dict[str, Any] = Body(...),
 async def get_run_costs(run_id: str, ctx: WFContext = Depends(get_wf_context),
                         db: AsyncSession = Depends(get_db)) -> dict:
     run = await _tenant_run(db, ctx, run_id)
-    # No model gateway yet (M3): LOCAL_ONLY runs cannot reach a paid provider.
-    return {"run_id": run.id, "currency": run.budget_currency, "maximum": run.budget_maximum,
-            "computed": "0", "reserved": "0", "billed": "0", "unknown": [],
-            "mode": run.budget_mode, "lines": []}
+    tasks = (await db.execute(select(Task).where(Task.run_id == run.id))).scalars().all()
+    return await ledger.run_costs(db, run, {t.id: t.title for t in tasks})
+
+
+@router.post("/runs/{run_id}/costs/reconcile")
+async def post_reconcile(run_id: str, body: dict[str, Any] = Body(...),
+                         ctx: WFContext = Depends(get_wf_context),
+                         db: AsyncSession = Depends(get_db)) -> dict:
+    """Close an `unknown` call with the provider's billed amount (owner only)."""
+    if ctx.role != "owner":
+        raise WFError(403, "forbidden", "only the tenant owner reconciles costs")
+    run = await _tenant_run(db, ctx, run_id)
+    call_id = body.get("call_id")
+    if not isinstance(call_id, str) or "billed" not in body:
+        raise WFError(422, "validation_error", "call_id and billed are required")
+    call = await ledger.reconcile(db, ctx.tenant_id, call_id, billed=body["billed"],
+                                  provider_request_id=body.get("provider_request_id"),
+                                  note=body.get("note"))
+    if call.run_id != run.id:
+        raise not_found("model call")
+    branch = await journal.lock_branch(db, run.branch_id, run.tenant_id)
+    await journal.append_event(db, branch, "budget.updated",
+                               {"call_id": call.id, "status": call.status,
+                                "billed": ledger.fmt(call.billed), "reconciled": True},
+                               run_id=run.id, task_id=call.task_id)
+    await db.commit()
+    tasks = (await db.execute(select(Task).where(Task.run_id == run.id))).scalars().all()
+    return await ledger.run_costs(db, run, {t.id: t.title for t in tasks})
+
+
+@router.post("/worlds/{world_id}/branches/{branch_id}/diagnostics", status_code=202)
+async def post_diagnostic(world_id: str, branch_id: str, body: dict[str, Any] = Body(...),
+                          ctx: WFContext = Depends(get_wf_context),
+                          db: AsyncSession = Depends(get_db)) -> dict:
+    require_write(ctx)
+    response = await diagnostics.create_diagnostic(db, ctx, world_id, branch_id, body)
+    await db.commit()
+    return response
+
+
+@router.get("/workers")
+async def list_workers(ctx: WFContext = Depends(get_wf_context),
+                       db: AsyncSession = Depends(get_db)) -> dict:
+    """Registered worker processes (liveness, capabilities). Studio admins only."""
+    settings = get_wf_settings()
+    now = utcnow()
+    rows = (await db.execute(select(Worker).order_by(Worker.last_seen_at.desc()).limit(20))
+            ).scalars().all()
+    items = []
+    for worker in rows:
+        seen = worker.last_seen_at if worker.last_seen_at.tzinfo else \
+            worker.last_seen_at.replace(tzinfo=now.tzinfo)
+        age = (now - seen).total_seconds()
+        stale = worker.status == "active" and age > settings.heartbeat_seconds * 3
+        items.append({"worker_id": worker.id, "capabilities": worker.capabilities,
+                      "versions": worker.versions, "max_concurrency": worker.max_concurrency,
+                      "status": "unresponsive" if stale else worker.status,
+                      "last_seen_at": seen.isoformat(), "last_seen_s": round(age, 1)})
+    return {"items": items}
 
 
 # ----------------------------------------------------------------------- blobs

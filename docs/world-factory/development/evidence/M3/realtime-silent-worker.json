@@ -1,0 +1,67 @@
+{
+  "scenario": "silent CPU process (300 s calibrated), default cadences (heartbeat 30 s, summary 120 s, silence 90 s)",
+  "run_id": "f27d66a4-abf1-451c-835b-20e703da3646",
+  "status": "succeeded",
+  "wall_s": 255.1,
+  "event_types": [
+    "checkpoint.saved",
+    "run.completed",
+    "run.heartbeat",
+    "run.plan_ready",
+    "run.started",
+    "run.summary",
+    "task.completed",
+    "task.progress",
+    "task.started"
+  ],
+  "heartbeats_at_s": [
+    29.5,
+    58.3,
+    87.0,
+    115.7,
+    144.3,
+    172.9,
+    201.6,
+    230.2
+  ],
+  "max_heartbeat_gap_s": 28.7,
+  "silent_heartbeats": 5,
+  "first_silent_report": [
+    {
+      "state": "silent",
+      "title": "Calcul CPU A (silencieux, ~300 s)",
+      "worker": "local-pc-25460-37fb03",
+      "task_id": "91bb22d2-f7a1-4012-a2f8-85feca4f1969",
+      "elapsed_s": 114.8,
+      "timeout_s": 1200,
+      "silent_for_s": 114.8
+    }
+  ],
+  "summaries_at_s": [
+    118.8,
+    236.4
+  ],
+  "summaries": [
+    "[18:55 UTC] En cours. 1/3 tâches validées (20 % pondéré). En cours : Calcul CPU A (silencieux, ~300 s) (silencieux depuis 117 s, worker vivant). Coût externe calculé 0 USD, réservé 0, plafond 0. Prochain : Passerelle modèle (local).",
+    "[18:57 UTC] En cours. 1/3 tâches validées (20 % pondéré). En cours : Calcul CPU A (silencieux, ~300 s) (silencieux depuis 235 s, worker vivant). Coût externe calculé 0 USD, réservé 0, plafond 0. Prochain : Passerelle modèle (local)."
+  ],
+  "progress_events_from_silent_task": 0,
+  "sequences_contiguous": true,
+  "tasks": [
+    [
+      "cpu_a",
+      "succeeded",
+      1
+    ],
+    [
+      "cpu_b",
+      "succeeded",
+      1
+    ],
+    [
+      "model",
+      "succeeded",
+      1
+    ]
+  ]
+}

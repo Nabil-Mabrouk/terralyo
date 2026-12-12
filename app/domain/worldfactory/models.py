@@ -10,6 +10,7 @@ Every private table carries `tenant_id` (docs/06-data-and-api.md).
 
 import uuid
 from datetime import datetime, timezone
+from decimal import Decimal
 
 from sqlalchemy import (
     JSON,
@@ -21,8 +22,10 @@ from sqlalchemy import (
     Index,
     Integer,
     LargeBinary,
+    Numeric,
     String,
     Text,
+    TypeDecorator,
     UniqueConstraint,
 )
 from sqlalchemy.dialects.postgresql import JSONB
@@ -30,6 +33,32 @@ from sqlalchemy.dialects.postgresql import JSONB
 from app.core.database import Base
 
 JSONType = JSON().with_variant(JSONB(), "postgresql")
+
+
+class Money(TypeDecorator):
+    """Exact decimal money: NUMERIC(20,10) on PostgreSQL, decimal text on SQLite.
+
+    SQLite has no exact decimal type (SQLAlchemy would go through float), so
+    the local/dev dialect stores the canonical string. Python side is always
+    `Decimal`; never float (docs/06-data-and-api.md).
+    """
+
+    impl = String(40)
+    cache_ok = True
+
+    def load_dialect_impl(self, dialect):
+        if dialect.name == "postgresql":
+            return dialect.type_descriptor(Numeric(20, 10, asdecimal=True))
+        return dialect.type_descriptor(String(40))
+
+    def process_bind_param(self, value, dialect):
+        if value is None:
+            return None
+        value = Decimal(value)
+        return value if dialect.name == "postgresql" else format(value, "f")
+
+    def process_result_value(self, value, dialect):
+        return None if value is None else Decimal(value)
 
 
 def new_id() -> str:
@@ -203,7 +232,9 @@ RUN_STATUSES = (
 TASK_STATUSES = (
     "queued", "running", "validating", "succeeded", "failed", "blocked", "skipped", "cancelled",
 )
-TERMINAL_RUN = {"cancelled", "succeeded", "partial", "blocked", "failed"}
+# A blocked run is NOT terminal: it waits for a decision (reconcile + resume,
+# or cancel) and keeps the branch mutation lock meanwhile.
+TERMINAL_RUN = {"cancelled", "succeeded", "partial", "failed"}
 TERMINAL_TASK = {"succeeded", "failed", "blocked", "skipped", "cancelled"}
 
 
@@ -225,6 +256,9 @@ class Run(Base):
     started_at = Column(DateTime(timezone=True), nullable=True)
     finished_at = Column(DateTime(timezone=True), nullable=True)
     last_heartbeat_at = Column(DateTime(timezone=True), nullable=True)
+    last_summary_at = Column(DateTime(timezone=True), nullable=True)
+    # Why the run waits for a decision (budget, unknown usage, provider timeout).
+    blocked_reason = Column(Text, nullable=True)
 
 
 class Task(Base):
@@ -238,11 +272,16 @@ class Task(Base):
     tenant_id = Column(String(36), ForeignKey("wf_tenants.id", ondelete="CASCADE"), nullable=False)
     run_id = Column(String(36), ForeignKey("wf_runs.id", ondelete="CASCADE"), nullable=False)
     position = Column(Integer, nullable=False)
+    # Stable step key inside the plan (DAG node name), e.g. "terrain".
+    key = Column(String(64), nullable=True)
     handler = Column(String(64), nullable=False)
     title = Column(String(200), nullable=False)
     inputs = Column(JSONType, nullable=False, default=dict)
     depends_on = Column(JSONType, nullable=False, default=list)  # task ids
     weight = Column(Integer, nullable=False, default=1)
+    # Worker capability required to claim it (cpu, later blender, gpu).
+    capability = Column(String(32), nullable=False, default="cpu")
+    timeout_seconds = Column(Integer, nullable=False, default=300)
     status = Column(String(16), nullable=False, default="queued")
     attempts = Column(Integer, nullable=False, default=0)
     max_attempts = Column(Integer, nullable=False, default=3)
@@ -255,6 +294,123 @@ class Task(Base):
     error = Column(Text, nullable=True)
     started_at = Column(DateTime(timezone=True), nullable=True)
     finished_at = Column(DateTime(timezone=True), nullable=True)
+    # Durable resume point written by the handler (fenced); survives retries.
+    checkpoint = Column(JSONType, nullable=True)
+    progress = Column(JSONType, nullable=True)  # {"fraction": 0..1|null, "message": str}
+    last_progress_at = Column(DateTime(timezone=True), nullable=True)
+
+
+class Worker(Base):
+    """Registered worker process (identity, capabilities, liveness)."""
+
+    __tablename__ = "wf_workers"
+
+    id = Column(String(64), primary_key=True)
+    hostname = Column(String(200), nullable=False)
+    pid = Column(Integer, nullable=False)
+    capabilities = Column(JSONType, nullable=False, default=list)
+    versions = Column(JSONType, nullable=False, default=dict)
+    max_concurrency = Column(Integer, nullable=False, default=1)
+    status = Column(String(16), nullable=False, default="active")  # active | stopped
+    started_at = _created_col()
+    last_seen_at = Column(DateTime(timezone=True), nullable=False, default=utcnow)
+
+
+class ModelRate(Base):
+    """Versioned rate card line (studio-wide). Prices are decimal strings per unit."""
+
+    __tablename__ = "wf_model_rates"
+    __table_args__ = (UniqueConstraint("rate_id", name="uq_wf_model_rate"),)
+
+    id = _id_col()
+    rate_id = Column(String(120), nullable=False)
+    provider = Column(String(64), nullable=False)
+    model = Column(String(120), nullable=False)
+    currency = Column(String(3), nullable=False)
+    unit_prices = Column(JSONType, nullable=False)  # bucket -> decimal string
+    effective_from = Column(DateTime(timezone=True), nullable=False)
+    effective_to = Column(DateTime(timezone=True), nullable=True)
+    source_url = Column(Text, nullable=True)
+    retrieved_at = Column(DateTime(timezone=True), nullable=True)
+    # Synthetic rates exist for tests only and are refused unless allowed.
+    synthetic = Column(Boolean, nullable=False, default=False)
+    created_at = _created_col()
+
+
+class BudgetScope(Base):
+    """A spending cap (tenant, world, run or task). Rows are locked in id order."""
+
+    __tablename__ = "wf_budget_scopes"
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "kind", "ref", name="uq_wf_budget_scope"),
+        CheckConstraint("kind IN ('tenant','world','run','task')", name="ck_wf_budget_scope_kind"),
+    )
+
+    id = _id_col()
+    tenant_id = Column(String(36), ForeignKey("wf_tenants.id", ondelete="CASCADE"), nullable=False)
+    kind = Column(String(16), nullable=False)
+    ref = Column(String(36), nullable=False)
+    currency = Column(String(3), nullable=False, default="USD")
+    cap = Column(Money(), nullable=False)
+    blocked_reason = Column(Text, nullable=True)  # set on overrun / unknown usage
+    created_at = _created_col()
+
+
+class ModelCall(Base):
+    """Ledger line: one gateway call (reservation, usage, computed and billed cost)."""
+
+    __tablename__ = "wf_model_calls"
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "call_key", name="uq_wf_model_call_key"),
+        UniqueConstraint("provider", "account", "provider_request_id",
+                         name="uq_wf_model_call_provider_request"),
+        CheckConstraint(
+            "status IN ('reserved','settled','unknown','refused','released')",
+            name="ck_wf_model_call_status"),
+        Index("ix_wf_model_calls_run", "run_id"),
+    )
+
+    id = _id_col()
+    tenant_id = Column(String(36), ForeignKey("wf_tenants.id", ondelete="CASCADE"), nullable=False)
+    run_id = Column(String(36), nullable=True)
+    task_id = Column(String(36), nullable=True)
+    # Idempotency of a billable step: "<task_id>:<step>[#retry]".
+    call_key = Column(String(200), nullable=False)
+    retry_of = Column(String(36), nullable=True)
+    purpose = Column(String(120), nullable=False)
+    provider = Column(String(64), nullable=False)
+    account = Column(String(64), nullable=False, default="default")
+    model = Column(String(120), nullable=False)
+    local = Column(Boolean, nullable=False, default=False)
+    rate_id = Column(String(120), nullable=True)
+    currency = Column(String(3), nullable=False, default="USD")
+    status = Column(String(16), nullable=False)
+    reserved = Column(Money(), nullable=False, default=Decimal("0"))
+    computed = Column(Money(), nullable=True)  # estimated_from_usage
+    billed = Column(Money(), nullable=True)  # from reconciliation only
+    quantities = Column(JSONType, nullable=True)
+    raw_usage = Column(JSONType, nullable=True)  # redacted provider usage
+    provider_request_id = Column(String(200), nullable=True)
+    response = Column(JSONType, nullable=True)  # replayed on retry, never re-billed
+    reason = Column(Text, nullable=True)  # routing reason or refusal
+    error = Column(Text, nullable=True)
+    duration_ms = Column(Integer, nullable=True)
+    created_at = _created_col()
+    settled_at = Column(DateTime(timezone=True), nullable=True)
+
+
+class BudgetCharge(Base):
+    """Which scopes a call is charged against (a call hits several caps)."""
+
+    __tablename__ = "wf_budget_charges"
+    __table_args__ = (UniqueConstraint("call_id", "scope_id", name="uq_wf_budget_charge"),
+                      Index("ix_wf_budget_charges_scope", "scope_id"))
+
+    id = _id_col()
+    call_id = Column(String(36), ForeignKey("wf_model_calls.id", ondelete="CASCADE"),
+                     nullable=False)
+    scope_id = Column(String(36), ForeignKey("wf_budget_scopes.id", ondelete="CASCADE"),
+                      nullable=False)
 
 
 class IdempotencyKey(Base):

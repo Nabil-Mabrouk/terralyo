@@ -2,13 +2,16 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { Link, useNavigate, useParams } from "react-router-dom";
 import SEO from "../../../components/seo/SEO";
 import { useAuth } from "../../../context/AuthContext";
-import { WFApiError, wfApi, type RevisionSummary, type RunState, type WorldSummary } from "../api/client";
+import {
+  WFApiError, wfApi, type RevisionSummary, type RunCosts, type RunState, type WorldSummary,
+} from "../api/client";
 import type { RevisionCommittedPayload, SceneEntity, WorldEvent } from "../protocol/types";
 import { LiveWorld } from "../runtime/liveWorld";
 import { SceneRuntime } from "../runtime/sceneRuntime";
+import { RunPanel } from "./RunPanel";
 import "./studio.css";
 
-const ACTIVE = new Set(["queued", "planning", "running", "pausing", "cancelling", "paused"]);
+const ACTIVE = new Set(["queued", "planning", "running", "pausing", "cancelling", "paused", "blocked"]);
 
 const RUN_LABEL: Record<string, string> = {
   queued: "En file", planning: "Planification", running: "En cours", pausing: "Pause demandée",
@@ -31,6 +34,14 @@ function describeEvent(event: WorldEvent): string {
     case "run.paused": return "Run en pause";
     case "run.cancelled": return "Run annulé";
     case "run.summary": return String(p.message ?? "Résumé");
+    case "run.blocked": return `Run bloqué : ${String(p.message ?? "")}`;
+    case "task.blocked": return `Tâche bloquée : ${String(p.title ?? "")}`;
+    case "task.cancelled": return `Tâche annulée : ${String(p.title ?? "")}`;
+    case "task.progress": return `${String(p.title ?? "")} : ${String(p.message ?? "")}`;
+    case "checkpoint.saved": return `Point de reprise : ${String(p.title ?? "")}`;
+    case "budget.blocked": return `Budget : ${String(p.message ?? p.reason ?? "appel refusé")}`;
+    case "budget.warning": return `Alerte budget : ${String(p.ratio ?? "")} du plafond`;
+    case "budget.updated": return "Budget mis à jour";
     default: return event.type;
   }
 }
@@ -159,22 +170,42 @@ function Studio({ world, branchId }: { world: WorldSummary; branchId: string }) 
     wfApi.revisions(world.world_id, branchId).then((r) => setRevisions(r.items)).catch(() => undefined);
   }, [world.world_id, branchId, state.revisionsVersion]);
 
-  // Run state follows run/task events of the stream.
-  const latestRunEvent = state.events.find((e) => e.run_id && (e.type.startsWith("run.") || e.type.startsWith("task.")));
+  // Run state follows run/task/budget events of the stream.
+  const RUN_EVENT = /^(run|task|budget|checkpoint)\./;
+  const latestRunEvent = state.events.find((e) => e.run_id && RUN_EVENT.test(e.type));
   useEffect(() => {
     if (latestRunEvent?.run_id) setRunId(latestRunEvent.run_id);
   }, [latestRunEvent?.run_id]);
+  const [costs, setCosts] = useState<RunCosts | null>(null);
+  const [fetchedAt, setFetchedAt] = useState(() => Date.now());
   const refreshRun = useCallback(() => {
-    if (runId) wfApi.run(runId).then(setRun).catch(() => undefined);
+    if (!runId) return;
+    wfApi.run(runId).then((value) => { setRun(value); setFetchedAt(Date.now()); }).catch(() => undefined);
+    wfApi.costs(runId).then(setCosts).catch(() => undefined);
   }, [runId]);
   useEffect(refreshRun, [refreshRun, latestRunEvent?.event_id]);
 
   async function command(name: "pause" | "resume" | "cancel") {
     if (!runId) return;
-    setRun(await wfApi.command(runId, name));
+    try {
+      setRun(await wfApi.command(runId, name));
+      setFetchedAt(Date.now());
+    } catch (e) {
+      setNotice(e instanceof WFApiError ? e.message : String(e));
+    }
   }
 
   const busy = run !== null && ACTIVE.has(run.status);
+  // Supervisor freshness: last durable event of this run (heartbeat, progress, summary...).
+  const runSummary = state.events.find((e) => e.run_id === runId && e.type === "run.summary") ?? null;
+  const lastRunEvent = state.events.find((e) => e.run_id === runId) ?? null;
+  const lastSignalAt = lastRunEvent ? Date.parse(lastRunEvent.occurred_at) : null;
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!busy) return;
+    const timer = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, [busy]);
 
   async function restore(targetRevision: string, why: string) {
     const head = state.live?.revision_id;
@@ -238,13 +269,19 @@ function Studio({ world, branchId }: { world: WorldSummary; branchId: string }) 
         )}
         {run && ACTIVE.has(run.status) && (
           <span className="wf-actions">
-            {run.status === "paused" || run.status === "pausing"
+            {run.status === "paused" || run.status === "pausing" || run.status === "blocked"
               ? <button className="wf-button-sm" onClick={() => void command("resume")}>Reprendre</button>
               : <button className="wf-button-sm" onClick={() => void command("pause")}>Pause</button>}
             <button className="wf-button-sm" onClick={() => void command("cancel")}>Annuler</button>
           </span>
         )}
-        <span className="wf-cost" title="Aucun modèle externe n'est configuré">Coût IA : 0 USD</span>
+        <span className="wf-cost" data-testid="wf-cost"
+          title={run?.budget.mode === "LOCAL_ONLY" || !run
+            ? "Mode local uniquement : aucun modèle externe ne peut être appelé"
+            : `Plafond ${run.budget.maximum} ${run.budget.currency}`}>
+          Coût IA externe : {costs?.computed ?? "0"} {costs?.currency ?? "USD"}
+          {costs && costs.unknown.count > 0 ? " + inconnu" : ""}
+        </span>
         <button className="wf-button-sm" aria-pressed={sound} onClick={toggleSound}
           title="Les sources sonores sont marquées par une sphère verte dans la scène">
           {sound ? "Son activé" : "Activer le son"}
@@ -326,17 +363,8 @@ function Studio({ world, branchId }: { world: WorldSummary; branchId: string }) 
       </main>
 
       <aside className="wf-right" aria-label="Activité">
-        <section>
-          <h2>Tâches</h2>
-          <ol className="wf-tasks">
-            {run?.tasks.map((t) => (
-              <li key={t.task_id} className={`wf-task wf-task-${t.status}`}>
-                <span>{t.title}</span>
-                <span className="wf-muted">{t.status}{t.attempts > 1 ? ` (essai ${t.attempts})` : ""}</span>
-              </li>
-            ))}
-          </ol>
-        </section>
+        <RunPanel run={run} costs={costs} summary={runSummary} lastSignalAt={lastSignalAt}
+          fetchedAt={fetchedAt} now={now} onCommand={(name) => void command(name)} />
         {lastEditPayload && state.mode === "live" && (
           <section className="wf-impact" data-testid="wf-impact">
             <h2>{lastEditPayload.impact?.rollback_to ? "Dernier retour arrière" : "Dernière retouche"}</h2>

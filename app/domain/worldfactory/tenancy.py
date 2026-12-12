@@ -34,26 +34,27 @@ class WFContext:
 
 
 async def personal_tenant(db: AsyncSession, user: User) -> tuple[Tenant, str]:
-    tenant = (
-        await db.execute(select(Tenant).where(Tenant.personal_user_id == user.id))
-    ).scalar_one_or_none()
+    # Read the id once: a rollback would expire `user` and a later attribute
+    # access would lazy-load outside the async context (MissingGreenlet).
+    user_id = user.id
+    query = select(Tenant).where(Tenant.personal_user_id == user_id)
+    tenant = (await db.execute(query)).scalar_one_or_none()
     if tenant is None:
-        tenant = Tenant(name=f"user-{user.id}", personal_user_id=user.id)
-        db.add(tenant)
         try:
-            await db.flush()
-            db.add(Membership(tenant_id=tenant.id, user_id=user.id, role="owner"))
+            # Savepoint: a concurrent first request (the studio page fires
+            # several) may create the tenant at the same time.
+            async with db.begin_nested():
+                tenant = Tenant(name=f"user-{user_id}", personal_user_id=user_id)
+                db.add(tenant)
+                await db.flush()
+                db.add(Membership(tenant_id=tenant.id, user_id=user_id, role="owner"))
             await db.commit()
         except IntegrityError:
-            # Concurrent first request created it: use that one.
-            await db.rollback()
-            tenant = (
-                await db.execute(select(Tenant).where(Tenant.personal_user_id == user.id))
-            ).scalar_one()
+            tenant = (await db.execute(query)).scalar_one()
     role = (
         await db.execute(
             select(Membership.role).where(
-                Membership.tenant_id == tenant.id, Membership.user_id == user.id
+                Membership.tenant_id == tenant.id, Membership.user_id == user_id
             )
         )
     ).scalar_one_or_none()

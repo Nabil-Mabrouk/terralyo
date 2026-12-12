@@ -8,7 +8,7 @@ branch pointers are committed atomically and sequences stay contiguous.
 from datetime import timezone
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.domain.worldfactory import protocol
@@ -46,6 +46,19 @@ def manifest_from_scene(scene: dict) -> dict:
 
 
 async def lock_branch(db: AsyncSession, branch_id: str, tenant_id: str) -> Branch:
+    # The chassis session has autoflush=False: flush first, otherwise the
+    # populate_existing re-read below would discard an unflushed sequence
+    # increment of this same transaction (two events -> one sequence number).
+    await db.flush()
+    if db.bind.dialect.name == "sqlite":
+        # SQLite (local dev/tests) ignores FOR UPDATE. A no-op write takes the
+        # database write lock now (other writers wait), so the read below is
+        # fresh and sequences stay contiguous with concurrent supervisor and
+        # executors. PostgreSQL relies on the row lock instead.
+        await db.execute(
+            update(Branch).where(Branch.id == branch_id)
+            .values(last_event_seq=Branch.last_event_seq)
+            .execution_options(synchronize_session=False))
     branch = (
         await db.execute(
             select(Branch)
