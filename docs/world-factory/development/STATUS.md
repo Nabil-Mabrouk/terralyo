@@ -31,4 +31,6 @@
 - `/data` sans volume : blobs en base (`WF_BLOB_STORAGE=db`) jusqu'à activation de `project.data_volume`.
 - Sous Git Bash (Windows), `vitest` échoue au chargement (« failed to find the current suite ») ; lancer les tests depuis PowerShell.
 
+**Incident de déploiement (corrigé)** : premier push (`b70e06b`) déployé sans routes `/api/wf/v1` — `jsonschema`/`referencing` absents de `requirements.domain.txt` (présents seulement dans le venv local) et le core ignore silencieusement un `ImportError` du routeur métier. Correctif : dépendances épinglées + `tests/domain/test_requirements.py`, qui échoue si un import tiers de `app/domain` n'est pas installé par l'image.
+
 **Prochaines actions** : M2 — catalogue d'actifs, patchs ciblés par entité, cache et reconstruction sélective, fork/rollback (D012–D016).

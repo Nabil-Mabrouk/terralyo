@@ -4,3 +4,5 @@
 # épinglées de préférence. Ex. :
 #   numpy==2.1.3
 #   python-multipart==0.0.20
+jsonschema==4.25.1
+referencing==0.37.0
