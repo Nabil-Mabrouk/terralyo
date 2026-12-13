@@ -31,6 +31,24 @@ export default function Navbar() {
       .catch(() => setModules({}));
   }, []);
 
+  // Accès au studio terralyo : le serveur décide (WF_MIN_ROLE, admin par
+  // défaut). Le lien n'apparaît que si /api/wf/v1/me l'autorise, pour ne
+  // jamais montrer une page qui répondrait 403.
+  const [studio, setStudio] = useState(false);
+  useEffect(() => {
+    if (!user) {
+      setStudio(false);
+      return;
+    }
+    let alive = true;
+    apiFetch("/api/wf/v1/me")
+      .then((r) => alive && setStudio(r.ok))
+      .catch(() => alive && setStudio(false));
+    return () => {
+      alive = false;
+    };
+  }, [user]);
+
   const toggleLang = () =>
     i18n.changeLanguage(i18n.language.startsWith("fr") ? "en" : "fr");
 
@@ -40,6 +58,7 @@ export default function Navbar() {
         {project}
       </a>
       <div className="site-nav-links">
+        {studio && <a href="/studio">Studio</a>}
         {modules.tutorials && <a href="/learn">{t("nav.learn")}</a>}
         {user?.role === "admin" && <a href="/admin">{t("admin.nav")}</a>}
         {modules.i18n && (

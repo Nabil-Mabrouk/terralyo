@@ -115,4 +115,43 @@ describe("Navbar", () => {
 
     await waitFor(() => expect(screen.getByText("fr")).toBeInTheDocument());
   });
+
+  // terralyo : lien « Studio » seulement si l'API World Factory accorde l'accès
+  function stubStudio(status: number) {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockImplementation((url: string) =>
+        Promise.resolve(
+          String(url).includes("/api/wf/v1/me")
+            ? new Response(JSON.stringify(status === 200 ? { tenant_id: "t", role: "owner", can_write: true } : { error: { code: "forbidden" } }),
+                { status, headers: { "Content-Type": "application/json" } })
+            : jsonResponse({ project: "terralyo", modules: {} }),
+        ),
+      ),
+    );
+  }
+
+  it("affiche « Studio » quand l'API World Factory autorise le compte connecté", async () => {
+    mockUseAuth.mockReturnValue({ user: { id: 1, email: "a@x.com", role: "admin" }, logout: vi.fn() });
+    stubStudio(200);
+
+    render(<Navbar />);
+
+    await waitFor(() => expect(screen.getByText("Studio")).toHaveAttribute("href", "/studio"));
+  });
+
+  it("n'affiche pas « Studio » si l'accès est refusé ou sans session", async () => {
+    mockUseAuth.mockReturnValue({ user: { id: 2, email: "u@x.com", role: "user" }, logout: vi.fn() });
+    stubStudio(403);
+    const { unmount } = render(<Navbar />);
+    await waitFor(() => expect(screen.getByText("terralyo")).toBeInTheDocument());
+    expect(screen.queryByText("Studio")).not.toBeInTheDocument();
+    unmount();
+
+    mockUseAuth.mockReturnValue({ user: null, logout: vi.fn() });
+    stubStudio(200);
+    render(<Navbar />);
+    await waitFor(() => expect(screen.getByText("terralyo")).toBeInTheDocument());
+    expect(screen.queryByText("Studio")).not.toBeInTheDocument();
+  });
 });
