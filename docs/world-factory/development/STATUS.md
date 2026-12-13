@@ -1,13 +1,43 @@
 # État du développement — terralyo (World Factory sur châssis GitSky)
 
-- Jalon courant : **M6 en cours : D030–D031 livrés, D032 partiel** (provenance et attribution livrées, enrichissement des bâtiments réels à faire). Une adresse en France métropolitaine devient un lieu jouable : relief, voies et emprises de bâtiments mesurés par l'IGN, avec une provenance champ par champ. Fidèle en volumes, pas photoréaliste. Toujours sans IA. Les mondes imaginaires M1–M5 sont inchangés.
+- Jalon courant : **M6 livré (D030–D032), vérifié en local, D032 non commité**. Une adresse en France métropolitaine devient un lieu jouable : relief, voies et bâtiments mesurés par l'IGN, toits à la hauteur mesurée, matériaux des fichiers fonciers, ouvertures par étage, avec une provenance champ par champ. Fidèle, pas photoréaliste. Toujours sans IA. Prochain jalon : M7 (agent runtime, prompts).
 - Mode runtime : LOCAL_ONLY, plafond externe 0 USD ; aucun appel IA, aucune clé dans le dépôt.
 - Adaptations au châssis : [ADR-terralyo-0001](ADR-terralyo-0001-chassis.md). Les règles du châssis (`AGENTS.md`, `MODULES.md` racine) priment.
 - Accès : studio `/studio` derrière connexion, `WF_MIN_ROLE=admin`.
 
 ## Journal des sessions
 
-### 2026-12-13 (suite 2) — Claude Code (Opus 5.5) — D030–D031 et provenance de D032 (M6) — statut : livré en local, D032 partiel, non commité
+### 2026-12-13 (suite 3) — Claude Code (Opus 5.5) — D032 (M6) : habillage des bâtiments réels — statut : livré en local, non commité
+**Livré** (décisions : [ADR-terralyo-0006](ADR-terralyo-0006-m6-address-real-place.md), section 6 bis)
+- Étape `geo.detail` (« Toits, matériaux et ouvertures », `app/domain/worldfactory/geo/detail.py`) entre l'extrusion et la provenance. Le DAG passe à 10 tâches.
+  - Toits à la hauteur mesurée par l'IGN (*dérivée*), en croupe supposée (*estimée*), plats sous 0,8 m.
+  - Matériaux des murs et des toits tirés des codes des fichiers fonciers (*mesurés*), sinon *inconnus* et en teinte neutre.
+  - Fenêtres par étage et vitrines pour les commerces (*fictives*) ; murs mitoyens aveugles.
+- Bâtiments coupés au bord de la zone : pentes de l'emprise complète, mur de coupe fermé jusqu'au toit.
+- Bibliothèque PBR M5 réutilisée si le tenant en a une ; UV métriques (`TEXCOORD_0` optionnel dans l'encodeur GLB).
+- Studio : inspecteur (toit, murs, couverture, mitoyenneté), libellés des nouveaux champs de provenance, texte de création mis à jour.
+
+**Commandes réellement exécutées et résultats**
+- `pytest tests/domain` : SQLite 117 passed, 4 skipped ; PostgreSQL local 119 passed, 2 skipped (sans `WF_BLENDER_PATH` dans ce shell, la calibration Blender est sautée).
+  - `test_m6.py` (30) ajoute : codes de matériaux, croupe (faîtage à 13,0 m pour 3 m de toiture, surface couverte exacte), toit plat, murs mitoyens sans fenêtre, UV, bâtiment coupé.
+  - La fixture gagne un bâtiment avec toit et matériaux, et un bâtiment mitoyen.
+- Test réel opt-in (Capitole, IGN réel) : 1 passed en 59 s, dont 31 s pour l'altimétrie IGN.
+  - 20 bâtiments ; hauteurs de toiture : 20 dérivées.
+  - Matériaux des murs et des toits : 10 mesurés, 10 inconnus.
+  - Étages : 19 mesurés, 1 estimé ; 69 murs mitoyens ; étape d'habillage en 1,2 s.
+- E2E `E2E_GEO_LIVE=1 … m6-address.spec.ts` : 1 passed. L'inspecteur montre « à pans », « Hauteur de toiture » et « Matériau des murs ».
+- Front : `npm run typecheck` OK, `npm run build` OK, `npm run test` 182/185 (les 3 échecs châssis connus de `App.test.tsx`).
+- Preuves `evidence/M6/` : `capitole-live.png` (briques et tuiles, fenêtres, vitrines), `capitole-inspector.png` et `live-capitole.json` sont régénérés.
+
+**Correctifs**
+- Un bâtiment coupé à 1 m du bord voyait sa toiture plafonnée à 0,9 m, et le message montrait la valeur plafonnée comme mesurée. Les pentes sont désormais calculées sur l'emprise complète, et la valeur mesurée est conservée.
+
+**Limites**
+- Forme des toits supposée : pas de lucarnes, cheminées, terrasses ni toits à deux pans distincts.
+- Fenêtres sans relevé des façades. Matériaux inconnus pour les bâtiments sans logement.
+- Sans bibliothèque PBR M5 pour le tenant (cas actuel de la production), les matériaux s'affichent en couleurs unies.
+
+### 2026-12-13 (suite 2) — Claude Code (Opus 5.5) — D030–D031 et provenance de D032 (M6) — statut : livré, commité (3d6369e), D032 complété par l'entrée suivante
 **Livré** (décisions : [ADR-terralyo-0006](ADR-terralyo-0006-m6-address-real-place.md), migration `0006_wf`)
 - Correctif de l'agent M5 : `agent_requirements.txt` ne listait pas `jsonschema` ni `referencing`, que l'agent importe via `registry`. L'agent plantait sur un PC neuf. `test_requirements.py` suit désormais les imports `app.*` transitivement depuis `agent.py`.
 - Géocodage (D030) : `POST /api/wf/v1/geocode` (IGN, BAN).

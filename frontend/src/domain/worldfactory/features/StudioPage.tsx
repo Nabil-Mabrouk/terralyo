@@ -534,6 +534,10 @@ function EntityDetails({ entity }: { entity: SceneEntity }) {
     geo?: { source_feature_id?: string; usage?: string; floors?: number | null; clipped?: boolean };
     road?: { width_m?: number; nature?: string; name?: string | null };
     terrain?: { h0_m?: number; relief_m?: number; spacing_m?: number; flat?: boolean };
+    detail?: {
+      roof?: "hip" | "flat"; eave_m?: number; roof_rise_m?: number;
+      wall_material?: string | null; roof_material?: string | null; party_walls?: number;
+    };
   };
   const material = entity.overrides?.material as { base_color?: number[]; roughness?: number } | undefined;
   const swatch = material?.base_color
@@ -553,6 +557,21 @@ function EntityDetails({ entity }: { entity: SceneEntity }) {
       )}
       {components.geo?.floors != null && (<><dt>Étages</dt><dd>{components.geo.floors}</dd></>)}
       {components.geo?.clipped && (<><dt>Emprise</dt><dd>découpée au bord de la zone</dd></>)}
+      {components.detail && (
+        <>
+          <dt>Toit</dt>
+          <dd>
+            {components.detail.roof === "hip"
+              ? `à pans, ${components.detail.roof_rise_m} m au-dessus de la gouttière (${components.detail.eave_m} m)`
+              : `plat à ${components.detail.eave_m} m`}
+          </dd>
+          <dt>Murs</dt><dd>{components.detail.wall_material ?? "matériau inconnu"}</dd>
+          <dt>Couverture</dt><dd>{components.detail.roof_material ?? "matériau inconnu"}</dd>
+          {!!components.detail.party_walls && (
+            <><dt>Mitoyenneté</dt><dd>{components.detail.party_walls} mur(s) aveugle(s)</dd></>
+          )}
+        </>
+      )}
       {components.road?.width_m != null && (<><dt>Largeur (m)</dt><dd>{components.road.width_m}</dd></>)}
       {components.terrain && (
         <><dt>Relief</dt><dd>

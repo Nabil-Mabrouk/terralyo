@@ -60,6 +60,7 @@ async def test_real_address_world_from_ign(client):
     buildings = [e for e in entities if e["entity_id"].startswith("bati-")]
     roads = [e for e in entities if e["entity_id"].startswith("voie-")]
     assert len(buildings) >= 5 and roads
+    assert all("detail" in e["components"] for e in buildings)
 
     def classes(items, field):
         out: dict[str, int] = {}
@@ -76,6 +77,10 @@ async def test_real_address_world_from_ign(client):
         "terrain": terrain, "buildings": len(buildings), "roads": len(roads),
         "building_height": classes(buildings, "height_m"),
         "road_width": classes(roads, "width_m"),
+        "roof_height": classes(buildings, "roof_height_m"),
+        "wall_material": classes(buildings, "wall_material"),
+        "roof_material": classes(buildings, "roof_material"),
+        "detail": tasks["detail"].result["stats"],
         "spawn": next(e for e in entities if e["entity_id"] == "spawn-point")["transform"],
         "attribution": scene["provenance"]["attribution"],
         "acquisitions": [{"source_id": a.source_id, "dataset": a.dataset,

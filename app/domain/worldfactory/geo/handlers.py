@@ -1,7 +1,8 @@
 """Task handlers of the address -> world pipeline (D031), run by the server CPU worker.
 
 DAG (geo.plan): three cached acquisitions in parallel, then terrain, roads,
-buildings, world provenance, spawn, and the play gate. Each build stage is a
+buildings (volumes), building detail (roofs, materials, openings: D032),
+world provenance, spawn, and the play gate. Each build stage is a
 revision of its own, so the place appears step by step in the studio.
 """
 
@@ -14,13 +15,15 @@ from app.domain.worldfactory import catalogue
 from app.domain.worldfactory.errors import WFError, unprocessable
 from app.domain.worldfactory.generators import gameplay
 from app.domain.worldfactory.generators.glb import parse_glb
-from app.domain.worldfactory.geo import acquire, build, fetch
+from app.domain.worldfactory.geo import acquire, build, detail, fetch
 from app.domain.worldfactory.geo.sources import SOURCES
 from app.domain.worldfactory.jobs import dependency_results
-from app.domain.worldfactory.models import World
+from app.domain.worldfactory.models import Asset, AssetVersion, World
 from app.domain.worldfactory.runs import TaskContext, TaskOutcome
 
 GEN = f"{build.GENERATOR_ID}@{build.GENERATOR_VERSION}"
+DETAIL_GEN = f"{build.GENERATOR_ID}.detail@{detail.DETAIL_VERSION}"
+LIBRARY_CATEGORY = "material/library"  # jobs.OUTPUTS["materials"]
 
 
 def plan() -> list[dict]:
@@ -38,8 +41,10 @@ def plan() -> list[dict]:
          "weight": 2, "depends_on": ["terrain", "fetch_roads"]},
         {"key": "buildings", "handler": "geo.buildings", "title": "Bâtiments extrudés",
          "weight": 3, "depends_on": ["terrain", "fetch_buildings", "roads"]},
+        {"key": "detail", "handler": "geo.detail", "title": "Toits, matériaux et ouvertures",
+         "weight": 3, "depends_on": ["terrain", "fetch_buildings", "buildings"]},
         {"key": "provenance", "handler": "geo.provenance", "title": "Provenance et attribution",
-         "weight": 1, "depends_on": ["terrain", "roads", "buildings", "fetch_relief",
+         "weight": 1, "depends_on": ["terrain", "roads", "buildings", "detail", "fetch_relief",
                                      "fetch_buildings", "fetch_roads"]},
         {"key": "playable", "handler": "geo.playable", "title": "Point d'apparition et limites",
          "weight": 1, "depends_on": ["provenance", "terrain", "fetch_buildings", "fetch_roads"]},
@@ -86,12 +91,13 @@ async def _terrain(db: AsyncSession, ctx: TaskContext, area: dict,
 
 
 async def _publish(db: AsyncSession, ctx: TaskContext, asset_ref: str, builder, category: str,
-                   tags: list[str], params: dict) -> tuple[dict, bool]:
+                   tags: list[str], params: dict,
+                   generator_version: str = build.GENERATOR_VERSION) -> tuple[dict, bool]:
     resolved = await catalogue.ensure_generated(
         db, ctx.tenant_id, asset_ref=asset_ref, build=builder, validate=parse_glb,
         media_type="model/gltf-binary", category=category, tags=tags,
         cache_inputs={"generator": build.GENERATOR_ID,
-                      "generator_version": build.GENERATOR_VERSION,
+                      "generator_version": generator_version,
                       "asset_ref": asset_ref, "params": params})
     return catalogue.descriptor(resolved.version), resolved.reused
 
@@ -103,6 +109,29 @@ def _entity(entity_id: str, asset_ref: str, position, components: dict,
                           "rotation_deg": list(rotation), "scale": [1.0, 1.0, 1.0]},
             "overrides": {}, "components": components, "initial_state": {},
             "chunk_id": build.CHUNK}
+
+
+def _environment(seed, library_ref: str | None = None) -> dict:
+    environment = {"sun": {"azimuth_deg": 210.0, "elevation_deg": 40.0}, "sky": "clear",
+                   "time_of_day": "afternoon", "seed": seed}
+    if library_ref:
+        environment["materials"] = {"library": library_ref}
+    return environment
+
+
+async def _material_library(db: AsyncSession, tenant_id: str) -> tuple[str, dict] | None:
+    """Reuse first: the tenant's newest M5 PBR library, if one was ever produced."""
+    row = (await db.execute(
+        select(Asset, AssetVersion)
+        .join(AssetVersion, AssetVersion.asset_pk == Asset.id)
+        .where(Asset.tenant_id == tenant_id, Asset.category == LIBRARY_CATEGORY,
+               AssetVersion.status == "validated")
+        .order_by(AssetVersion.created_at.desc(), AssetVersion.id.desc())
+        .limit(1))).first()
+    if row is None:
+        return None
+    asset, version = row
+    return f"{asset.asset_id}@{version.version}", catalogue.descriptor(version)
 
 
 # ------------------------------------------------------------------- handlers
@@ -185,9 +214,7 @@ async def geo_terrain(factory: async_sessionmaker[AsyncSession], ctx: TaskContex
     return TaskOutcome(
         operations=[
             {"op": "asset.bind", "asset_ref": asset_ref, "asset": descriptor},
-            {"op": "environment.set", "environment": {
-                "sun": {"azimuth_deg": 210.0, "elevation_deg": 40.0}, "sky": "clear",
-                "time_of_day": "afternoon", "seed": ctx.seed}},
+            {"op": "environment.set", "environment": _environment(ctx.seed)},
             {"op": "entity.upsert", "entity": entity},
         ],
         reason=("Relief réel : " + (f"{highs - lows:.1f} m de dénivelé sur {area['size_m']:g} m"
@@ -275,6 +302,54 @@ async def geo_buildings(factory: async_sessionmaker[AsyncSession], ctx: TaskCont
                        result=result)
 
 
+async def geo_detail(factory: async_sessionmaker[AsyncSession], ctx: TaskContext) -> TaskOutcome:
+    """D032: roofs from measured roof heights, land-registry materials, openings per floor."""
+    started = time.perf_counter()
+    async with factory() as db:
+        deps = await dependency_results(db, ctx)
+        area = await _world_aoi(db, ctx)
+        terrain, relief_source = await _terrain(db, ctx, area, deps["terrain"])
+        record, buildings = await _acquisition(db, ctx, deps["fetch_buildings"])
+        bdtopo = _source_ref(record)
+        plans, _ = build.plan_buildings(area, buildings or {}, terrain, bdtopo, relief_source)
+        details, stats = detail.plan_details(area, plans, terrain, bdtopo)
+        operations, ids, reuse = [], [], {"reused": 0, "created": 0}
+        for item in details:
+            asset_ref = (f"{item.entity_id}-d{build.short_hash(item.params)}"
+                         f"@{detail.DETAIL_VERSION}")
+            descriptor, reused = await _publish(db, ctx, asset_ref, item.glb,
+                                                "architecture/real-building-detail",
+                                                ["building", "real-place", "bdtopo", "detail"],
+                                                item.params, generator_version=detail.DETAIL_VERSION)
+            reuse["reused" if reused else "created"] += 1
+            position = next(p.position for p in plans if p.entity_id == item.entity_id)
+            operations.append({"op": "asset.bind", "asset_ref": asset_ref, "asset": descriptor})
+            operations.append({"op": "entity.upsert", "entity": _entity(
+                item.entity_id, asset_ref, position, item.components)})
+            ids.append(item.entity_id)
+        library = await _material_library(db, ctx.tenant_id)
+        await db.commit()
+    if library:
+        operations.insert(0, {"op": "asset.bind", "asset_ref": library[0], "asset": library[1]})
+        operations.insert(1, {"op": "environment.set",
+                              "environment": _environment(ctx.seed, library[0])})
+    result = {"generator": DETAIL_GEN, "stats": stats, "entities": len(ids), "catalogue": reuse,
+              "material_library": library[0] if library else None, "external_cost": "0",
+              "duration_ms": round((time.perf_counter() - started) * 1000, 1)}
+    if not ids:
+        result["empty"] = True
+        return TaskOutcome(result=result)
+    pitched = sum(1 for d in details if d.roof.rise_m > 0)
+    known = stats["wall_material"].get("observed", 0)
+    return TaskOutcome(
+        operations=operations,
+        reason=(f"{len(ids)} bâtiment(s) habillé(s) : {pitched} toit(s) à pans mesuré(s), "
+                f"{known} matériau(x) de mur connu(s)"
+                + (", bibliothèque PBR réutilisée" if library else "")),
+        impact={"entities": ids, "chunks": [build.CHUNK], "aabb": None},
+        result=result)
+
+
 async def geo_provenance(factory: async_sessionmaker[AsyncSession],
                          ctx: TaskContext) -> TaskOutcome:
     """World-level provenance: AOI, frame, sources with licence and attribution, counts."""
@@ -308,9 +383,9 @@ async def geo_provenance(factory: async_sessionmaker[AsyncSession],
         latest[source.source_id] = max(filter(None, (previous, updated)), default=None)
     attribution = [SOURCES[sid].attribution(updated) for sid, updated in latest.items()]
     counts: dict[str, int] = {}
-    for key in ("buildings", "roads"):
+    for key in ("buildings", "roads", "detail"):
         stats = deps[key].get("stats") or {}
-        for bucket in ("height", "width"):
+        for bucket in ("height", "width", "roof", "wall_material", "roof_material", "floors"):
             for classification, n in (stats.get(bucket) or {}).items():
                 counts[f"{key}.{bucket}.{classification}"] = n
     provenance = {
@@ -325,7 +400,12 @@ async def geo_provenance(factory: async_sessionmaker[AsyncSession],
         "classification_counts": counts,
         "categories": ["observed", "derived", "estimated", "fictional", "unknown"],
         "limits": [
-            "Façades, matériaux et toitures non observés : volumes neutres, toits plats (M6).",
+            "Matériaux de murs et de toits : codes des fichiers fonciers, connus pour les "
+            "logements seulement ; sinon teinte neutre, jamais devinée.",
+            "Hauteur de toiture mesurée, forme du toit supposée (croupe) ; lucarnes, "
+            "cheminées et terrasses non modélisées.",
+            "Fenêtres et vitrines disposées régulièrement : leur nombre d'étages est "
+            "mesuré, leur position est fictive.",
             "Trottoirs, mobilier et végétation non importés.",
             "Ponts posés sur le relief ; tunnels exclus.",
             "Intérieurs fictifs ou absents.",
@@ -384,6 +464,7 @@ HANDLERS = {
     "geo.terrain": geo_terrain,
     "geo.roads": geo_roads,
     "geo.buildings": geo_buildings,
+    "geo.detail": geo_detail,
     "geo.provenance": geo_provenance,
     "geo.playable": geo_playable,
 }

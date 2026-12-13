@@ -77,9 +77,29 @@ Chaque étape commit une révision. Le studio voit donc le lieu se construire : 
 - **Catalogue.** Chaque GLB est publié sous `<entité>-<hash8>@1.0.0`, avec le générateur `terralyo.geo@1.0.0`.
 - **Pas de Blender.** Les volumes sont des données mesurées extrudées, sans habillage. L'enrichissement M5 (`POST …/enrich`) est refusé sur un lieu réel (422 `not_available_for_real_place`) : il remplacerait les emprises réelles par le village fictif.
 
+### 6 bis. Habillage des bâtiments réels (D032) : `geo.detail`, sur le serveur, sans Blender
+Une étape `geo.detail` (« Toits, matériaux et ouvertures ») suit l'extrusion. Elle remplace l'actif de chaque bâtiment par une version habillée `<entité>-d<hash8>@1.0.0`, générateur `terralyo.geo.detail@1.0.0`. Elle tourne sur le worker CPU du serveur, donc aussi en production sans agent.
+- **Hauteur de toiture.** Elle vaut `altitude_maximale_toit − altitude_minimale_toit`. Si l'altitude de gouttière manque, elle vaut `altitude_maximale_toit − (altitude_minimale_sol + hauteur)`, car la BD TOPO mesure `hauteur` du sol à la gouttière (vérifié sur les données du Capitole). Elle est classée *dérivée*. Sous 0,8 m, le toit est plat (*dérivé*). Si la donnée manque, le toit est plat et la hauteur *inconnue*.
+  - La hauteur est plafonnée par une pente de 60° (cheminée ou erreur). La valeur mesurée reste dans la provenance.
+- **Forme du toit.** Elle n'est pas mesurée : on suppose une croupe (*estimée*). La surface vaut gouttière + hauteur × min(1, d / d_max), où d est la distance au contour, cours comprises : un faîtage pour un bloc allongé, une pyramide pour un carré.
+  - Elle est construite par une triangulation de Delaunay d'une grille d'échantillons, découpée exactement à l'emprise, sans trou ni recouvrement.
+  - Un bâtiment coupé au bord de la zone garde les pentes de son emprise complète. Son mur sur la coupe monte jusqu'au profil du toit.
+- **Matériaux.** Ce sont les codes des fichiers fonciers (DGFiP) que l'IGN apparie dans la BD TOPO.
+  - Murs : 1 pierre, 2 meulière, 3 béton, 4 briques, 5 aggloméré, 6 bois, 9 autres.
+  - Toits : 1 tuiles, 2 ardoises, 3 zinc ou aluminium, 4 béton, 9 autres.
+  - Deux chiffres décrivent deux matériaux ; le premier est dessiné.
+  - Un code présent est *mesuré*. Les codes ne sont renseignés que pour les logements : un code vide ou à 0 est *inconnu* et dessiné en teinte neutre, jamais deviné (au Capitole, 10 bâtiments sur 20).
+- **Ouvertures.** Le nombre d'étages vient de la BD TOPO (*mesuré*, sinon gouttière ÷ 3 m, *estimé*).
+  - Les fenêtres sont posées tous les 3 m et à chaque étage. Leur disposition est *fictive*.
+  - Le rez-de-chaussée est vitré quand l'usage est « Commercial et services ».
+  - Pas de fenêtre sur un mur mitoyen (une emprise voisine à moins de 0,5 m derrière lui, *dérivé*), ni sur un mur coupé au bord de la zone.
+- **Rendu.** Les matériaux portent les noms `wf/<nom>` de la bibliothèque PBR M5, avec une couleur de repli dans chaque GLB. Les UV sont métriques ; l'attribut `TEXCOORD_0` est ajouté à l'encodeur GLB en option, sans changer les actifs existants.
+  - Si le tenant a déjà produit une bibliothèque (M5, agent Blender), elle est réutilisée et liée à l'environnement. Sinon, les couleurs de repli s'appliquent.
+- **Choix d'écarter Blender.** Blender sur l'agent du PC aurait demandé un agent connecté pour chaque lieu réel, alors que les données suffisent à un générateur déterministe côté serveur. Les façades photoréalistes restent hors de portée sans relevé.
+
 ### 7. Provenance par champ, nouvelle opération `provenance.set`
 - **Classes.** Chaque champ porte une classe : `observed` (mesuré), `derived` (dérivé), `estimated` (estimé), `fictional` (fictif) ou `unknown` (inconnu), avec la source et la date de mise à jour.
-- **Composant `provenance` des entités.** Il couvre l'emprise, la hauteur, l'altitude de base, la forme du toit (estimée : toit plat) et la façade (fictive : aucune donnée observée).
+- **Composant `provenance` des entités.** Il couvre l'emprise, la hauteur, l'altitude de base, la hauteur et la forme du toit, les matériaux des murs et du toit, les étages et la façade (disposition fictive).
 - **Provenance du monde.** Elle passe par une nouvelle opération de révision, `provenance.set`, ajoutée au schéma `event.schema.json` et aux deux réducteurs Python et TypeScript, qui restent identiques. Elle contient :
   - le mode et l'AOI ;
   - les sources utilisées et indisponibles ;
@@ -107,7 +127,7 @@ Chaque étape commit une révision. Le studio voit donc le lieu se construire : 
 - Migration `0006_wf` : colonne `wf_worlds.aoi` et table `wf_geo_acquisitions`.
 
 ## Conséquences
-- Un lieu réel est fidèle en volumes et en relief, pas photoréaliste : façades, toits et matériaux ne sont pas observés, et l'interface le dit. L'enrichissement des bâtiments réels (D032) reste à faire. Il devra s'appuyer sur les attributs BD TOPO et conserver la provenance.
+- Un lieu réel est fidèle en volumes, en hauteurs de toit et en relief, mais pas photoréaliste. Les matériaux ne sont connus que pour les logements. Les fenêtres sont disposées sans relevé des façades. Lucarnes, cheminées et terrasses ne sont pas modélisées. L'interface le dit.
 - Seule la France métropolitaine est couverte (EPSG:2154). Une autre région demanderait de nouvelles sources et un nouvel ADR.
 - La production appelle `data.geopf.fr` depuis le VPS. C'est un service public gratuit, sans clé, sous licence ouverte, et donc sans dépense annexe.
 - Les tests restent hors ligne par défaut (fixture IGN synthétique). Le test réel est opt-in : `WF_GEO_LIVE=1` pour pytest, `E2E_GEO_LIVE=1` pour Playwright. Il ne vise que des lieux publics.

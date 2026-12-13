@@ -6,7 +6,7 @@
 1. `CLAUDE.md`, `AGENTS.md`, `MODULES.md` (racine) : règles du châssis GitSky. Ce qui vous appartient, ce qu'il ne faut jamais toucher, les vérifications avant push.
 2. `docs/world-factory/AGENTS.md` : règles permanentes du produit (budget, droits, révisions, preuves).
 3. `docs/world-factory/development/STATUS.md` : état réel, journal de chaque session (commandes, résultats, limites).
-4. `docs/world-factory/development/BACKLOG.md` : la suite. M6 (adresse → lieu réel) est livré pour D030–D031 ; reste l'enrichissement des bâtiments réels (D032), puis M7.
+4. `docs/world-factory/development/BACKLOG.md` : la suite. M6 (adresse → lieu réel, D030–D032) est livré ; le prochain jalon est **M7** (agent runtime, prompts CREATE/MODIFY).
 5. Les ADR `docs/world-factory/development/ADR-terralyo-000*.md` : les décisions techniques de M1 à M6.
 6. `design/decisions.md` : les choix de la landing.
 7. La spécification : `docs/world-factory/docs/` (V2 prioritaire), `contracts/`, et les skills indexés dans `SKILLS.md`.

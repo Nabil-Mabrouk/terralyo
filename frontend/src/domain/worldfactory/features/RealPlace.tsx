@@ -16,7 +16,11 @@ const FIELD_LABEL: Record<string, string> = {
   footprint: "Emprise",
   height_m: "Hauteur",
   base_altitude_m: "Altitude au sol",
-  roof_shape: "Toiture",
+  roof_shape: "Forme du toit",
+  roof_height_m: "Hauteur de toiture",
+  wall_material: "Matériau des murs",
+  roof_material: "Matériau du toit",
+  floors: "Étages",
   facade: "Façade",
   elevation: "Relief",
   centerline: "Axe",
@@ -212,8 +216,9 @@ export function AddressCreate({ onCreated }: { onCreated: (worldId: string) => v
         </button>
       </div>
       <p className="wf-small wf-muted">
-        Relief, voies et bâtiments mesurés par l'IGN (Licence Ouverte 2.0). Volumes fidèles ; façades,
-        toits et matériaux ne sont pas encore observés. Budget IA : 0 USD.
+        Relief, voies et bâtiments mesurés par l'IGN (Licence Ouverte 2.0). Volumes et hauteurs de toit
+        fidèles ; matériaux connus pour les logements seulement ; fenêtres disposées sans relevé des
+        façades. Budget IA : 0 USD.
       </p>
       {error && <p className="wf-error" role="alert">{error}</p>}
     </div>

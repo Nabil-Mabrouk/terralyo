@@ -33,6 +33,7 @@ class MeshPart:
     indices: list[int]
     material: Material
     name: str = "part"
+    uvs: list[float] | None = None  # TEXCOORD_0 (metres: 1 UV = 1 m), optional
 
 
 @dataclass
@@ -148,6 +149,14 @@ def encode_glb(parts: list[MeshPart]) -> bytes:
         accessors.append({"bufferView": nrm_view, "componentType": _FLOAT, "count": vertex_count,
                           "type": "VEC3"})
         nrm_acc = len(accessors) - 1
+        attributes = {"POSITION": pos_acc, "NORMAL": nrm_acc}
+        if part.uvs is not None:
+            if len(part.uvs) != vertex_count * 2:
+                raise ValueError("uvs must hold two values per vertex")
+            uv_view = add_view(struct.pack(f"<{len(part.uvs)}f", *part.uvs), _ARRAY_BUFFER)
+            accessors.append({"bufferView": uv_view, "componentType": _FLOAT,
+                              "count": vertex_count, "type": "VEC2"})
+            attributes["TEXCOORD_0"] = len(accessors) - 1
         if vertex_count <= 65535:
             idx = struct.pack(f"<{len(part.indices)}H", *part.indices)
             component = _UNSIGNED_SHORT
@@ -157,7 +166,7 @@ def encode_glb(parts: list[MeshPart]) -> bytes:
         idx_view = add_view(idx, _ELEMENT_ARRAY_BUFFER)
         accessors.append({"bufferView": idx_view, "componentType": component,
                           "count": len(part.indices), "type": "SCALAR"})
-        primitives.append({"attributes": {"POSITION": pos_acc, "NORMAL": nrm_acc},
+        primitives.append({"attributes": attributes,
                            "indices": len(accessors) - 1,
                            "material": material_index[key]})
     while len(binary) % 4:

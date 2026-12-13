@@ -32,7 +32,7 @@
     ],
     "location_source_id": "ign-geocodage"
   },
-  "elapsed_s": 51.4,
+  "elapsed_s": 59.0,
   "terrain": {
     "h0_m": 143.11,
     "relief_m": 2.08,
@@ -48,6 +48,37 @@
   "road_width": {
     "estimated": 1,
     "observed": 12
+  },
+  "roof_height": {
+    "derived": 20
+  },
+  "wall_material": {
+    "unknown": 10,
+    "observed": 10
+  },
+  "roof_material": {
+    "unknown": 10,
+    "observed": 10
+  },
+  "detail": {
+    "buildings": 20,
+    "roof": {
+      "derived": 20
+    },
+    "wall_material": {
+      "unknown": 10,
+      "observed": 10
+    },
+    "roof_material": {
+      "unknown": 10,
+      "observed": 10
+    },
+    "floors": {
+      "observed": 19,
+      "estimated": 1
+    },
+    "openings_walls": 49,
+    "party_walls": 69
   },
   "spawn": {
     "position_m": [
@@ -94,15 +125,16 @@
     }
   ],
   "tasks_ms": {
-    "fetch_relief": 27664.4,
-    "fetch_buildings": 272.4,
-    "fetch_roads": 270.9,
-    "terrain": 55.7,
-    "roads": 507.2,
-    "buildings": 466.0,
+    "fetch_relief": 31196.7,
+    "fetch_buildings": 868.6,
+    "fetch_roads": 21327.2,
+    "terrain": 79.5,
+    "roads": 648.3,
+    "buildings": 574.2,
+    "detail": 1157.3,
     "provenance": null,
     "playable": null,
-    "validate": 104.6
+    "validate": 117.7
   },
   "gate": [
     {

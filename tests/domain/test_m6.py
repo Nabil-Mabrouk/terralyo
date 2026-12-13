@@ -290,7 +290,10 @@ def bati(cleabs, geometry, **props):
 
 BUILDINGS = [
     # Measured height (observed).
+    # Roof altitudes and land-registry materials (brick walls, tiles): D032 detail.
     bati("BATIMENT0000000000000001", rect(20, 15, 32, 25), hauteur=14.4,
+         altitude_minimale_sol=150.5, altitude_minimale_toit=164.9, altitude_maximale_toit=168.1,
+         nombre_d_etages=4, materiaux_des_murs="40", materiaux_de_la_toiture="10",
          date_modification="2026-03-02T08:00:00Z"),
     # Courtyard block, height from roof and ground altitudes (derived).
     bati("BATIMENT0000000000000002", rect(-40, 10, -20, 30, holes=[(-34, 16, -26, 24)]),
@@ -304,6 +307,8 @@ BUILDINGS = [
          hauteur=9.0),
     # The address point is inside this one: the spawn must go elsewhere.
     bati("BATIMENT0000000000000006", rect(-6, 3, 6, 12), hauteur=8.0),
+    # Adjoins 6 along E0 + 6: that wall is a party wall on both (no windows).
+    bati("BATIMENT0000000000000007", rect(6, 3, 12, 12), hauteur=8.0, nombre_d_etages=2),
 ]
 
 
@@ -441,7 +446,7 @@ async def test_address_world_from_offline_fixture(client, ign):
     # Buildings: one entity per kept feature, ids from the source, CRS and frame exact.
     buildings = {eid: e for eid, e in entities.items() if eid.startswith("bati-")}
     assert sorted(e["components"]["geo"]["source_feature_id"] for e in buildings.values()) == [
-        f"BATIMENT000000000000000{i}" for i in (1, 2, 3, 4, 6)]  # 5 is "En projet"
+        f"BATIMENT000000000000000{i}" for i in (1, 2, 3, 4, 6, 7)]  # 5 is "En projet"
     first = buildings["bati-000000000001"]
     x, y, z = first["transform"]["position_m"]
     assert (round(x, 2), round(z, 2)) == (26.0, -20.0)  # centre E0+26, N0+20; north is -Z
@@ -483,7 +488,26 @@ async def test_address_world_from_offline_fixture(client, ign):
         "IGN — RGE ALTI®, mise à jour : 2024, production arrêtée (Licence Ouverte 2.0)",
         "IGN — BD TOPO®, mise à jour : 2026-03-02 (Licence Ouverte 2.0)",
     ]
-    assert world["classification_counts"]["buildings.height.observed"] == 2
+    assert world["classification_counts"]["buildings.height.observed"] == 3
+
+    # Detail (D032): measured roof height, land-registry materials, blind party walls.
+    assert tasks["detail"].status == "succeeded"
+    detail_ = first["components"]["detail"]
+    assert detail_["roof"] == "hip" and detail_["roof_rise_m"] == pytest.approx(3.2)
+    assert detail_["wall_material"] == "briques" and detail_["roof_material"] == "tuiles"
+    assert provenance_of(first, "roof_height_m")["classification"] == "derived"
+    assert provenance_of(first, "roof_shape")["classification"] == "estimated"
+    assert provenance_of(first, "wall_material")["classification"] == "observed"
+    assert provenance_of(first, "floors")["classification"] == "observed"
+    assert first["asset_ref"].startswith("bati-000000000001-d")
+    unknown = buildings["bati-000000000003"]
+    assert provenance_of(unknown, "wall_material")["classification"] == "unknown"
+    assert unknown["components"]["detail"]["roof"] == "flat"
+    assert buildings["bati-000000000006"]["components"]["detail"]["party_walls"] == 1
+    assert buildings["bati-000000000007"]["components"]["detail"]["party_walls"] == 1
+    assert buildings["bati-000000000002"]["components"]["detail"]["shopfront"] is True
+    assert world["classification_counts"]["detail.wall_material.observed"] == 1
+    assert any("fichiers fonciers" in line for line in world["limits"])
 
     # The play gate judged the real surfaces, not the terrain's bounding box.
     report = tasks["validate"].result
@@ -522,8 +546,8 @@ async def test_relief_unavailable_falls_back_to_flat_and_says_so(client, ign):
     terrain = by_id(scene)["terrain"]
     assert terrain["components"]["terrain"]["flat"] is True
     assert provenance_of(terrain, "elevation")["classification"] == "estimated"
-    # Flat at the median ground altitude given by BD TOPO (only building 2 has one).
-    assert terrain["components"]["terrain"]["h0_m"] == 149.0
+    # Flat at the median ground altitude given by BD TOPO (buildings 2 and 1: 149.0, 150.5).
+    assert terrain["components"]["terrain"]["h0_m"] == 150.5
     assert scene["provenance"]["unavailable"][0]["layer"] == "relief"
     assert all(provenance_of(e, "base_altitude_m")["classification"] == "estimated"
                for eid, e in by_id(scene).items() if eid.startswith("bati-"))
@@ -651,3 +675,121 @@ from app.domain.worldfactory.generators.glb import read_triangles as read_triang
 def _area_xz(t):
     (ax, _, az), (bx, _, bz), (cx, _, cz) = t
     return abs((bx - ax) * (cz - az) - (cx - ax) * (bz - az)) / 2
+
+
+# --------------------------------------------------------------- D032 detail
+
+def _plan(entity_id, polygon, height=10.0, position=(0.0, 0.0, 0.0), **attributes):
+    return build.BuildingPlan(entity_id, entity_id.upper(), position, [polygon], height, False,
+                              False, {"provenance": []}, {}, attributes)
+
+
+def _flat_terrain():
+    area = aoi.compute(CAPITOLE["lon"], CAPITOLE["lat"], 50)
+    return area, build.make_terrain(area, None, 150.0)
+
+
+def test_land_registry_material_codes():
+    source = build.SourceRef("ign-bdtopo", "v", None, "etalab-2.0")
+    m, label, p = detail.material_from_code("40", detail.WALL_MATERIALS, "wall_material",
+                                            source, "F", detail.FALLBACK_WALL)
+    assert (m.name, label, p["classification"]) == ("wf/brick-red", "briques", "observed")
+    m, label, p = detail.material_from_code("34", detail.WALL_MATERIALS, "wall_material",
+                                            source, "F", detail.FALLBACK_WALL)
+    assert label == "béton + briques" and m.name == "wf/plaster-grey" and "seul" in p["method"]
+    for code in ("", None, "00"):
+        m, label, p = detail.material_from_code(code, detail.ROOF_MATERIALS, "roof_material",
+                                                source, "F", detail.FALLBACK_ROOF)
+        assert m is detail.FALLBACK_ROOF and label is None and p["classification"] == "unknown"
+    m, label, _ = detail.material_from_code("10", detail.ROOF_MATERIALS, "roof_material",
+                                            source, "F", detail.FALLBACK_ROOF)
+    assert (m.name, label) == ("wf/roof-tiles", "tuiles")
+
+
+def test_hip_roof_follows_the_measured_rise_and_covers_the_footprint():
+    area, terrain = _flat_terrain()
+    plan_ = _plan("bati-a", Polygon_([(-6, -4), (6, -4), (6, 4), (-6, 4)]), height=10.0,
+                  hauteur=10.0, altitude_minimale_sol=150.0, altitude_minimale_toit=160.0,
+                  altitude_maximale_toit=163.0, nombre_d_etages=3, materiaux_des_murs="10",
+                  materiaux_de_la_toiture="20")
+    source = build.SourceRef("ign-bdtopo", "v", None, "etalab-2.0")
+    (item,), stats = detail.plan_details(area, [plan_], terrain, source)
+    assert item.roof.rise_m == 3.0 and stats["roof"] == {"derived": 1}
+    triangles = read_triangles_(item.glb())
+    roof = [t for t in triangles if min(p[1] for p in t) >= 10.0 - 1e-6
+            and abs(_area_xz(t)) > 0]
+    assert sum(_area_xz(t) for t in roof) == pytest.approx(96.0, abs=1e-3)
+    # Ridge along the long axis, eaves at the outline, slope in between.
+    assert height_at_(triangles, 0.0, 0.0) == pytest.approx(13.0, abs=0.05)
+    assert height_at_(triangles, 1.5, 0.0) == pytest.approx(13.0, abs=0.1)
+    assert height_at_(triangles, 0.0, 2.0) == pytest.approx(11.5, abs=0.15)
+    assert height_at_(triangles, 0.0, 3.99) == pytest.approx(10.0, abs=0.1)
+
+
+def test_flat_roof_when_rise_is_small_or_unknown():
+    area, terrain = _flat_terrain()
+    source = build.SourceRef("ign-bdtopo", "v", None, "etalab-2.0")
+    square = Polygon_([(-5, -5), (5, -5), (5, 5), (-5, 5)])
+    small = _plan("bati-s", square, hauteur=10.0, altitude_minimale_toit=160.0,
+                  altitude_maximale_toit=160.3)
+    unknown = _plan("bati-u", square)
+    (s_, u_), stats = detail.plan_details(area, [small, _plan("bati-u", translate_(square, 30, 0),
+                                                              position=(0, 0, 0))], terrain, source)
+    assert s_.roof.rise_m == 0 and s_.roof.provenance[1]["classification"] == "derived"
+    assert u_.roof.rise_m == 0 and u_.roof.provenance[0]["classification"] == "unknown"
+    assert unknown.attributes == {}
+
+
+def test_party_walls_stay_blind_and_open_walls_get_windows():
+    area, terrain = _flat_terrain()
+    source = build.SourceRef("ign-bdtopo", "v", None, "etalab-2.0")
+    left = _plan("bati-l", Polygon_([(-6, -4), (0, -4), (0, 4), (-6, 4)]), hauteur=10.0,
+                 nombre_d_etages=3)
+    right = _plan("bati-r", Polygon_([(0, -4), (6, -4), (6, 4), (0, 4)]), hauteur=10.0,
+                  nombre_d_etages=3)
+    (l_, r_), stats = detail.plan_details(area, [left, right], terrain, source)
+    assert stats["party_walls"] == 2
+    shared = [w for w in l_.walls if w.party]
+    assert len(shared) == 1 and shared[0].a[0] == shared[0].b[0] == 0
+    glb = parse_glb_(l_.glb())
+    names = [m["name"] for m in glb["materials"]]
+    assert "wf/glass" in names
+    triangles = read_triangles_(l_.glb())
+    panes_on_shared_wall = [t for t in triangles if all(abs(p[0] - 0.03) < 1e-3 for p in t)]
+    assert panes_on_shared_wall == []
+    panes_west = [t for t in triangles if all(abs(p[0] + 6.03) < 1e-3 for p in t)]
+    assert len(panes_west) == 2 * 2 * 3  # 2 bays x 3 floors, two triangles each
+
+
+def test_detail_glb_has_metric_uvs():
+    area, terrain = _flat_terrain()
+    source = build.SourceRef("ign-bdtopo", "v", None, "etalab-2.0")
+    (item,), _ = detail.plan_details(
+        area, [_plan("bati-a", Polygon_([(-6, -4), (6, -4), (6, 4), (-6, 4)]), hauteur=10.0)],
+        terrain, source)
+    document = parse_glb_(item.glb())
+    assert all("TEXCOORD_0" in p["attributes"] for p in document["meshes"][0]["primitives"])
+
+
+from shapely.affinity import translate as translate_  # noqa: E402
+
+from app.domain.worldfactory.generators.glb import parse_glb as parse_glb_  # noqa: E402
+from app.domain.worldfactory.geo import detail  # noqa: E402
+
+
+def test_clipped_building_keeps_the_real_roof_slopes_and_closes_the_cut():
+    area, terrain = _flat_terrain()
+    source = build.SourceRef("ign-bdtopo", "v", None, "etalab-2.0")
+    whole = Polygon_([(-6, -4), (6, -4), (6, 4), (-6, 4)])
+    kept = Polygon_([(5, -4), (6, -4), (6, 4), (5, 4)])  # a 1 m strip left by the cut
+    plan_ = _plan("bati-c", kept, hauteur=10.0, altitude_minimale_toit=160.0,
+                  altitude_maximale_toit=163.0)
+    plan_.outline = [whole]
+    (item,), _ = detail.plan_details(area, [plan_], terrain, source)
+    assert item.roof.rise_m == 3.0  # not capped by the 1 m strip
+    triangles = read_triangles_(item.glb())
+    # The roof follows the whole building: 1 m from its end the hip is 1 m deep.
+    assert height_at_(triangles, 5.5, 0.0) == pytest.approx(10.0 + 3.0 * 0.5 / 4, abs=0.1)
+    # The wall on the cut (x = 5) rises to the roof's profile: no opening at the edge.
+    cut = [p for t in triangles for p in t if abs(p[0] - 5.0) < 1e-6]
+    assert max(p[1] for p in cut) == pytest.approx(10.0 + 3.0 * 1.0 / 4, abs=0.05)

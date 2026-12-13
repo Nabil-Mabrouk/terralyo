@@ -36,6 +36,9 @@ SIMPLIFY_M = 0.05
 WALL_SINK_M = 0.6  # walls go below the lowest ground point: no gap on slopes
 ROAD_LIFT_M = 0.06
 EXCLUDED_STATES = {"En projet"}
+DETAIL_ATTRIBUTES = ("hauteur", "altitude_minimale_sol", "altitude_minimale_toit",
+                     "altitude_maximale_toit", "nombre_d_etages", "materiaux_des_murs",
+                     "materiaux_de_la_toiture", "usage_1", "usage_2", "construction_legere")
 
 # Default carriageway widths by BD TOPO road nature, when not measured (estimated).
 ROAD_WIDTH_BY_NATURE = {
@@ -276,6 +279,8 @@ class BuildingPlan:
     clipped: bool
     components: dict
     params: dict = field(default_factory=dict)
+    attributes: dict = field(default_factory=dict)  # BD TOPO fields used by geo.detail (D032)
+    outline: list[Polygon] = field(default_factory=list)  # unclipped footprint, if clipped
 
     def glb(self) -> bytes:
         walls, roof = _Mesh(), _Mesh()
@@ -378,6 +383,9 @@ def plan_buildings(area: dict, collection: dict, terrain: Terrain, bdtopo: Sourc
             position=(round(cx, 3), round(base, 3), round(cz, 3)),
             footprint=relative, height_m=round(height, 2), light=light, clipped=clipped,
             params=params,
+            attributes={k: props.get(k) for k in DETAIL_ATTRIBUTES},
+            outline=[shapely.transform(p, lambda pts, cx=cx, cz=cz: pts - [cx, cz])
+                     for p in _polygons(geometry)] if clipped else [],
             components={
                 "label": f"Bâtiment — {usage.lower()}",
                 "collision": {"shape": "mesh"},
@@ -386,6 +394,8 @@ def plan_buildings(area: dict, collection: dict, terrain: Terrain, bdtopo: Sourc
                         "wall_material_code": props.get("materiaux_des_murs"),
                         "roof_material_code": props.get("materiaux_de_la_toiture"),
                         "roof_max_altitude_m": props.get("altitude_maximale_toit"),
+                        "roof_min_altitude_m": props.get("altitude_minimale_toit"),
+                        "ground_min_altitude_m": props.get("altitude_minimale_sol"),
                         "rnb_id": props.get("identifiants_rnb"),
                         "planimetric_precision_m": props.get("precision_planimetrique"),
                         "altimetric_precision_m": props.get("precision_altimetrique"),

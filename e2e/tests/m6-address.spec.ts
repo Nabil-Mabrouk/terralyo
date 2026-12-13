@@ -47,13 +47,18 @@ test("real address: choose the point, watch the place build, read its provenance
   await page.waitForTimeout(2000); // let the change highlight fade
   await page.screenshot({ path: `${EVIDENCE}/capitole-live.png` });
 
-  // A real building: measured footprint and height, neutral facade marked fictional.
+  // A real building: measured footprint and height, roof height derived from the
+  // measured roof altitudes, window layout marked fictional (D032).
   await page.locator(".wf-tree button", { hasText: "Bâtiment" }).first().click();
   const provenance = page.getByTestId("wf-provenance");
   await expect(provenance).toContainText("Emprise");
   await expect(provenance.locator(".wf-prov-observed").first()).toBeVisible();
   await expect(provenance.locator(".wf-prov-fictional")).toContainText("fictif");
   await expect(provenance).toContainText("BATIMENT");
+  await expect(provenance).toContainText("Hauteur de toiture");
+  await expect(provenance).toContainText("Matériau des murs");
+  await expect(page.getByTestId("wf-inspector")).toContainText("à pans");
+  await provenance.scrollIntoViewIfNeeded();
   await page.screenshot({ path: `${EVIDENCE}/capitole-inspector.png` });
 
   // The relief, with its source and grid.
