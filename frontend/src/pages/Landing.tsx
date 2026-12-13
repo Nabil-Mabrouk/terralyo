@@ -4,7 +4,7 @@ import type { DesignProject } from "../design/types";
 import { useEffect } from "react";
 import manifest from "../landing-manifest.json";
 import type { LandingManifest } from "../components/blocks/types";
-import Hero from "../components/blocks/Hero";
+import ImmersiveStory from "../domain/landing/ImmersiveStory";
 import Features from "../components/blocks/Features";
 import Testimonial from "../components/blocks/Testimonial";
 import Faq from "../components/blocks/Faq";
@@ -81,7 +81,8 @@ function LegacyLanding() {
       {data.blocks.map((block, i) => {
         switch (block.type) {
           case "hero":
-            return <Hero key={i} block={block} heroImage={data.hero_image} />;
+            // Hero immersif (domaine) : récit 3D + texte HTML, repli sur la capture.
+            return <ImmersiveStory key={i} block={block} fallbackImage={data.hero_image} />;
           case "features":
             return <Features key={i} block={block} />;
           case "testimonial":
