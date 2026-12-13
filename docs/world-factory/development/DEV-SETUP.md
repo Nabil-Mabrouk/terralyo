@@ -6,8 +6,8 @@
 1. `CLAUDE.md`, `AGENTS.md`, `MODULES.md` (racine) : règles du châssis GitSky. Ce qui vous appartient, ce qu'il ne faut jamais toucher, les vérifications avant push.
 2. `docs/world-factory/AGENTS.md` : règles permanentes du produit (budget, droits, révisions, preuves).
 3. `docs/world-factory/development/STATUS.md` : état réel, journal de chaque session (commandes, résultats, limites).
-4. `docs/world-factory/development/BACKLOG.md` : la suite. Le prochain jalon est **M6** : D030–D032.
-5. Les ADR `docs/world-factory/development/ADR-terralyo-000*.md` : les décisions techniques de M1 à M5.
+4. `docs/world-factory/development/BACKLOG.md` : la suite. M6 (adresse → lieu réel) est livré pour D030–D031 ; reste l'enrichissement des bâtiments réels (D032), puis M7.
+5. Les ADR `docs/world-factory/development/ADR-terralyo-000*.md` : les décisions techniques de M1 à M6.
 6. `design/decisions.md` : les choix de la landing.
 7. La spécification : `docs/world-factory/docs/` (V2 prioritaire), `contracts/`, et les skills indexés dans `SKILLS.md`.
 
@@ -63,15 +63,22 @@ Le studio est à `/studio`. Il faut être connecté avec un rôle au moins égal
 - Backend :
   - `pytest tests/domain` tourne sur SQLite par défaut ;
   - pour PostgreSQL, ajouter `WF_TEST_DATABASE_URL=postgresql+asyncpg://wf:wf@127.0.0.1:55432/wf_test` ;
-  - avec `WF_BLENDER_PATH`, le test de calibration lance le vrai Blender.
-- Migrations : sur une base vierge, faire upgrade, downgrade puis upgrade de `0005_wf` ou des migrations suivantes, et `alembic -n domain check`.
+  - avec `WF_BLENDER_PATH`, le test de calibration lance le vrai Blender ;
+  - les tests M6 sont hors ligne (fixture IGN synthétique). Le test réel contre l'IGN est opt-in : `WF_GEO_LIVE=1 pytest tests/domain/test_m6_live.py` (Place du Capitole ; rapport JSON si `WF_GEO_LIVE_REPORT=<chemin>`).
+- Migrations : sur une base vierge, faire upgrade, downgrade puis upgrade de la dernière migration (`0006_wf` à M6), et `alembic -n domain check`.
 - Frontend : `npm run typecheck`, `npm run test`, `npm run build` dans `frontend/`.
   - Sous Windows, lancer vitest depuis PowerShell : il échoue sous Git Bash.
   - 3 échecs de châssis connus dans `App.test.tsx` (ils cherchent « Bienvenue »).
 - E2E : voir `e2e/README.md`. La marge du test « stable head » est faible sur une petite machine.
 - Mettre à jour `STATUS.md` (entrée de session : livré, commandes, résultats, limites), puis les ADR et les preuves sous `evidence/`.
 
-## 7. Blender (M5)
+## 7. Lieux réels (M6)
+- Sources : IGN Géoplateforme (`data.geopf.fr`), sans clé, sous Licence Ouverte 2.0. Seul `app/domain/worldfactory/geo/fetch.py` sort sur le réseau, vers cet hôte uniquement.
+- `WF_GEO_NETWORK=false` coupe tout appel sortant (création d'un lieu réel : 503).
+- Dépendances `pyproj` et `shapely` dans `requirements.domain.txt`.
+- Décisions : `ADR-terralyo-0006`. Ne viser que des lieux publics dans les tests réels.
+
+## 7 bis. Blender (M5)
 - Version épinglée : **Blender 4.5.17 LTS**, archive portable officielle à télécharger sur `download.blender.org/release/Blender4.5/`.
   - Le runner refuse toute autre version.
   - Indiquer l'exécutable dans `WF_BLENDER_PATH`.

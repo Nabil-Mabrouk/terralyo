@@ -1,11 +1,79 @@
 # État du développement — terralyo (World Factory sur châssis GitSky)
 
-- Jalon courant : **M5 livré (partiel sur AT-13)**. Il enrichit le monde jouable : assets Blender paramétriques, avec sources et manifeste, produits sur le PC par un agent distant ; matériaux PBR partagés ; ciel physique ; arbres en niveaux de détail ; QA visuelle sur captures réelles avec corrections locales bornées ; mesure de performance réelle. Il s'appuie sur M4 (jouable, stable head), M3 (superviseur, DAG), M2 (catalogue, retouches) et M1. Toujours sans IA ; le monde n'est ni photoréaliste ni géographique.
+- Jalon courant : **M6 en cours : D030–D031 livrés, D032 partiel** (provenance et attribution livrées, enrichissement des bâtiments réels à faire). Une adresse en France métropolitaine devient un lieu jouable : relief, voies et emprises de bâtiments mesurés par l'IGN, avec une provenance champ par champ. Fidèle en volumes, pas photoréaliste. Toujours sans IA. Les mondes imaginaires M1–M5 sont inchangés.
 - Mode runtime : LOCAL_ONLY, plafond externe 0 USD ; aucun appel IA, aucune clé dans le dépôt.
 - Adaptations au châssis : [ADR-terralyo-0001](ADR-terralyo-0001-chassis.md). Les règles du châssis (`AGENTS.md`, `MODULES.md` racine) priment.
 - Accès : studio `/studio` derrière connexion, `WF_MIN_ROLE=admin`.
 
 ## Journal des sessions
+
+### 2026-12-13 (suite 2) — Claude Code (Opus 5.5) — D030–D031 et provenance de D032 (M6) — statut : livré en local, D032 partiel, non commité
+**Livré** (décisions : [ADR-terralyo-0006](ADR-terralyo-0006-m6-address-real-place.md), migration `0006_wf`)
+- Correctif de l'agent M5 : `agent_requirements.txt` ne listait pas `jsonschema` ni `referencing`, que l'agent importe via `registry`. L'agent plantait sur un PC neuf. `test_requirements.py` suit désormais les imports `app.*` transitivement depuis `agent.py`.
+- Géocodage (D030) : `POST /api/wf/v1/geocode` (IGN, BAN).
+  - Candidats avec précision, contexte et zone couverte ; `must_choose` toujours vrai ; ambiguïté signalée.
+  - Limite de 20 appels par minute et par tenant ; 503 `geo_unavailable` avec repli sur la saisie manuelle du point.
+- Création `POST /worlds` en mode `address` : rayon de 10 à 100 m, AOI carrée en Lambert-93 avec 10 m de marge, `world.aoi` stocké. Le mode `transform` est refusé (M7).
+- Ingestion (D031, `app/domain/worldfactory/geo/`) :
+  - un seul chemin sortant (`fetch.py`) : HTTPS vers `data.geopf.fr`, garde DNS, sans redirection, taille et rythme bornés, 2 nouvelles tentatives ;
+  - acquisitions en cache par contenu (blob CAS et table `wf_geo_acquisitions`), réutilisées pour un même lieu ;
+  - BD TOPO bâtiments et voies (WFS paginé, 3000 objets au plus), RGE ALTI (grille ≤ 70 × 70, pas ≥ 2 m, GET par 250 points).
+- Construction, DAG `geo.*` de 9 tâches, une révision par étape :
+  - relief maillé, avec les trous comblés ;
+  - voies drapées et rendues disjointes (fictives et tunnels exclus) ;
+  - bâtiments extrudés (murs enfoncés, toit plat par Delaunay contraint) ;
+  - provenance ;
+  - point d'apparition sur la voie libre la plus proche ;
+  - gate jouable.
+  - Identifiants stables `bati-…` et `voie-…` tirés du `cleabs` IGN.
+- Provenance (D032, partie livrée) :
+  - classe par champ : mesuré, dérivé, estimé, fictif, inconnu ;
+  - nouvelle opération de révision `provenance.set` dans le schéma et les deux réducteurs ;
+  - attribution Licence Ouverte 2.0 : une ligne par source, avec sa date de mise à jour.
+- Replis : relief indisponible → terrain plat estimé ; bâtiments ou voies indisponibles → échec explicite, sans monde partiel promu ; données inexploitables → 422.
+- Gate jouable : hauteurs exactes par rayon vertical sur nos GLB (9 points de capsule) au lieu de la boîte englobante, indispensable en pente. Mode exploration (`require_interactions: false`).
+- L'enrichissement Blender M5 est refusé sur un lieu réel (422) : il remplacerait les emprises réelles.
+- Studio :
+  - onglets « Monde imaginaire / Lieu réel » ;
+  - recherche, candidats sans présélection, rayon, saisie manuelle de secours ;
+  - panneau « Lieu réel » (AOI, CRS, altitude, attribution, légende, limites) ;
+  - inspecteur avec la provenance de chaque champ ;
+  - badge « lieu réel » dans la liste.
+
+**Commandes réellement exécutées et résultats**
+- `pytest tests/domain` :
+  - SQLite : 111 passed, 4 skipped ;
+  - PostgreSQL local avec Blender 4.5.17 réel : 114 passed, 1 skipped (le test réel opt-in) ;
+  - `test_m6.py` (24) : géocodage, politique réseau et garde DNS, AOI et projection (Capitole BAN : E 574264,53, N 6279606,35), et fixture IGN synthétique hors ligne (pente de 4 % avec trous, 6 bâtiments, 4 voies). Il couvre aussi le monde de bout en bout, la réutilisation du cache, le repli du relief, l'échec des bâtiments, la validation de la création, le refus de l'enrichissement, l'isolation des tenants, la géométrie et la gate en pente.
+- Test réel opt-in, `WF_GEO_LIVE=1 pytest tests/domain/test_m6_live.py`, sur la Place du Capitole (Toulouse), en passant par les vrais services IGN :
+  - 1 passed, en 15,7 s puis 51,4 s selon la latence de l'IGN ;
+  - 20 bâtiments, tous de hauteur mesurée ; 13 voies (12 largeurs mesurées, 1 estimée) ;
+  - H0 143,11 m (NGF-IGN69), dénivelé de 2,08 m, 3721 points de relief ;
+  - gate passée.
+- `alembic` sur PostgreSQL vierge : upgrade head, downgrade du domaine vers `0005_wf` (colonne et table supprimées), puis upgrade ; `alembic -n domain check` : aucun écart.
+- Front :
+  - `npm run typecheck` OK, `npm run build` OK ;
+  - `npm run test` : 181/184 (les mêmes 3 échecs châssis `App.test.tsx`) ;
+  - tests du domaine 23/23, dont `provenance.set` sans aliasing.
+- E2E, pile locale réelle (API, worker, Vite, PostgreSQL) et IGN réel : `E2E_GEO_LIVE=1 npx playwright test tests/m6-address.spec.ts` donne 1 passed (16,7 s).
+  - Parcours : recherche ambiguë, choix, construction en direct, attribution, provenance dans l'inspecteur.
+- Preuves `evidence/M6/` :
+  - `address-ambiguous.png` (5 « rue de la Paix », aucun présélectionné) ;
+  - `address-chosen.png` ;
+  - `capitole-live.png` (v0 à v5, 9 tâches sur 9) ;
+  - `capitole-inspector.png` ;
+  - `live-capitole.json`.
+
+**Correctifs**
+- Le POST d'altimétrie expirait et un GET de 400 points renvoyait 414 : passage à des GET de 250 points.
+- Attribution en double et mal formulée (« mise à jour du 2024 ») : une ligne par source, avec sa date la plus récente.
+
+**Limites**
+- **D032 partiel.** Façades, toits et matériaux ne sont pas observés. Les bâtiments réels sont des volumes extrudés à toit plat, sans enrichissement Blender (attributs BD TOPO de matériaux et de toiture non exploités).
+- Seule la France métropolitaine est couverte (EPSG:2154). L'AOI est d'au plus 220 m de côté.
+- RGE ALTI n'est plus produit depuis 2024 : le relief peut dater par rapport aux bâtiments.
+- Pas de mobilier ni de végétation réels ; pas de PostGIS (calculs en mémoire avec `shapely`).
+- Non déployé : rien n'est commité. En production, l'API devra joindre `data.geopf.fr` depuis le VPS.
 
 ### 2026-12-13 (suite) — Claude Code (Opus 5.5) — landing immersive et navigation — statut : livré
 - Landing : le hero et cinq étapes en HTML défilent devant un village three.js procédural qui se construit (`frontend/src/domain/landing/`).

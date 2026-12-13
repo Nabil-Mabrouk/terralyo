@@ -208,6 +208,22 @@
                         "environment"
                       ],
                       "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "op": {
+                          "const": "provenance.set"
+                        },
+                        "provenance": {
+                          "type": "object"
+                        }
+                      },
+                      "required": [
+                        "op",
+                        "provenance"
+                      ],
+                      "additionalProperties": false
                     }
                   ]
                 }

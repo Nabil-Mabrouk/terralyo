@@ -63,6 +63,15 @@ class WFSettings(BaseSettings):
     # Visual QA loop: captures + deterministic rules + local fixes, bounded.
     qa_max_iterations: int = 3
 
+    # M6 — geographic sources (IGN Géoplateforme, Licence Ouverte 2.0).
+    # Off = no outbound geo call at all (geocoding and real-address worlds refused).
+    geo_network: bool = True
+    geo_timeout_seconds: float = 20.0
+    geo_max_response_bytes: int = 15 * 1024 * 1024
+    # Margin around the AOI radius, so that roads and navigation reach the edge.
+    geo_aoi_margin_m: float = 10.0
+    geo_max_radius_m: float = 100.0
+
     # Quotas (MVP).
     max_worlds_per_tenant: int = 50
     max_active_runs_per_tenant: int = 1

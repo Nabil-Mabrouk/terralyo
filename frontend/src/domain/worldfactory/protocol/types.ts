@@ -47,7 +47,8 @@ export type Operation =
   | { op: "entity.upsert"; entity: SceneEntity }
   | { op: "entity.remove"; entity_id: string }
   | { op: "asset.bind"; asset_ref: string; asset: AssetDescriptor }
-  | { op: "environment.set"; environment: Record<string, unknown> };
+  | { op: "environment.set"; environment: Record<string, unknown> }
+  | { op: "provenance.set"; provenance: Record<string, unknown> };
 
 export type EventType =
   | "run.started" | "run.plan_ready" | "run.plan_revised" | "run.heartbeat" | "run.summary"

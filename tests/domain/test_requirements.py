@@ -53,9 +53,45 @@ def test_domain_imports_are_in_requirements():
     assert missing == [], f"add to requirements.domain.txt: {missing}"
 
 
+def _module_files(dotted: str) -> list[Path]:
+    """Files Python runs to import `app.x.y`: each package __init__ on the way, then the module."""
+    parts = dotted.split(".")
+    files = []
+    for i in range(1, len(parts) + 1):
+        base = ROOT.joinpath(*parts[:i])
+        for candidate in (base / "__init__.py", base.with_suffix(".py")):
+            if candidate.is_file():
+                files.append(candidate)
+                break
+    return files
+
+
+def _app_closure(start: Path) -> list[Path]:
+    """`start` plus every app.* module it imports, transitively (lazy imports included)."""
+    seen, todo = set(), [start]
+    while todo:
+        path = todo.pop()
+        if path in seen:
+            continue
+        seen.add(path)
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+            modules = []
+            if isinstance(node, ast.Import):
+                modules = [a.name for a in node.names]
+            elif isinstance(node, ast.ImportFrom) and node.level == 0 and node.module:
+                # `from pkg import name` may name a submodule as well as an attribute.
+                modules = [node.module] + [f"{node.module}.{a.name}" for a in node.names]
+            for module in modules:
+                if module.split(".")[0] == "app":
+                    todo.extend(_module_files(module))
+    return sorted(seen)
+
+
 def test_agent_imports_are_in_agent_requirements():
+    # Follow the app.* modules the agent imports (registry, runner, glb...):
+    # a third-party import there must be installed on the creator's PC too.
     pinned = _pinned(("app/domain/worldfactory/agent_requirements.txt",))
-    missing = [name for name in sorted(_imports([AGENT]))
+    missing = [name for name in sorted(_imports(_app_closure(AGENT)))
                if name != "app" and name not in sys.stdlib_module_names
                and name.lower() not in pinned]
     assert missing == [], f"add to agent_requirements.txt: {missing}"

@@ -1,0 +1,113 @@
+# ADR-terralyo-0006 — Adresse → lieu réel : sources IGN, repère local, cache, replis et provenance par champ (M6, accepté, 2026-12-13)
+
+## Contexte
+La gate M6 (docs/09-roadmap-acceptance.md) demande :
+- une fixture hors ligne ;
+- une adresse réelle issue d'une source autorisée ;
+- un CRS et une origine exacts ;
+- les emprises ;
+- une classification par source ;
+- un repli et l'attribution.
+
+**AT-02** précise : fixture géographique à source contrôlée, choix explicite en cas d'adresse ambiguë, provenance par champ, et test réel séparé.
+
+Les règles V2 interdisent le scraping non autorisé et exigent de distinguer la fidélité du photoréalisme. Le mode runtime reste LOCAL_ONLY avec un plafond externe à 0 : M6 n'utilise aucune IA.
+
+## Décisions
+
+### 1. Sources : IGN Géoplateforme seulement, sous Licence Ouverte 2.0
+| source_id | Service | Usage | Débit publié |
+|---|---|---|---|
+| `ign-geocodage` | `data.geopf.fr/geocodage/search` (BAN) | candidats d'adresse | 50 req/s |
+| `ign-bdtopo` | `data.geopf.fr/wfs/ows`, `BDTOPO_V3:batiment` et `BDTOPO_V3:troncon_de_route` | emprises, hauteurs, voies | 30 req/s |
+| `ign-rgealti` | `data.geopf.fr/altimetrie/1.0/calcul/alti/rest/elevation.json` | relief | 5 req/s |
+
+- **Licence.** La Licence Ouverte 2.0 (etalab-2.0) autorise la réutilisation, l'œuvre dérivée et l'usage commercial. Elle impose de citer le concédant et la date de dernière mise à jour. L'attribution est donc une donnée du monde (décision 6), pas une simple mention dans l'interface.
+- **Point saisi à la main.** `manual-point` est une source à part entière. Si le géocodeur est indisponible, l'utilisateur peut saisir une longitude et une latitude ; la provenance l'indique.
+- **RGE ALTI.** Sa production est arrêtée depuis 2024. L'attribution l'affiche telle quelle (« 2024, production arrêtée »).
+
+### 2. Un seul chemin sortant : `geo/fetch.py`
+- HTTPS uniquement, vers l'hôte autorisé `data.geopf.fr` seulement.
+- Avant chaque appel, le nom DNS doit résoudre vers des adresses IP publiques (garde contre le SSRF et le DNS rebinding).
+- Aucune redirection suivie. Taille de réponse plafonnée à 15 Mo. Délai de 20 s.
+- Rythme par source réglé à la moitié du débit publié.
+- 2 nouvelles tentatives au plus, sur 429 et 5xx, en respectant `Retry-After` (10 s au maximum).
+- Toute erreur devient `GeoUnavailable(source_id, reason, retryable)` : jamais de résultat inventé.
+- `WF_GEO_NETWORK=false` coupe tout appel sortant ; la création d'un lieu réel répond alors 503.
+- Géocodage limité à 20 appels par minute et par tenant.
+
+### 3. Choix explicite du point, sans présélection
+- `POST /api/wf/v1/geocode` renvoie les candidats BAN : libellé, précision (adresse, voie, lieu-dit, commune), score, contexte, et un indicateur `covered` (zone couverte).
+- Le résultat porte toujours `must_choose: true`. L'interface ne présélectionne aucun candidat.
+- Le résultat est marqué ambigu si le meilleur score est inférieur à 0,6, si le type est vague, ou si deux scores sont à moins de 0,05 l'un de l'autre.
+- `POST /worlds` avec `mode: "address"` exige un point choisi et un `source_id`. Le rayon va de 10 à 100 m (D030 : « AOI limitée »). Un point hors zone couverte répond 422 `outside_coverage`.
+
+### 4. Repère : Lambert-93 et repère local métrique
+- Les calculs se font en EPSG:2154 (Lambert-93), via `pyproj`. La couverture est la zone d'usage de l'EPSG, et un aller-retour de reprojection est vérifié.
+- **AOI.** Carré centré sur le point, de côté 2 × (rayon + 10 m de marge). La marge évite que les bâtiments soient coupés au bord de la zone jouable.
+- **Repère local.** Origine (E0, N0, H0) au point choisi, H0 étant l'altitude du relief à l'origine (NGF-IGN69). X = E − E0 ; Z = −(N − N0), donc le nord est vers −Z ; Y = H − H0.
+- Le monde stocke `aoi` avec le CRS, l'origine, la bbox et le rayon : la transformation inverse est toujours possible.
+
+### 5. Acquisition : descripteur canonique, cache par contenu, journal
+- Chaque requête est décrite par un descripteur : source, couche, bbox, CRS, format et paramètres. Sa clé de cache est le hash canonique du descripteur et d'`ACQUIRE_VERSION`.
+- La réponse est stockée comme blob CAS JSON. Une ligne `wf_geo_acquisitions` enregistre la source, la requête, le hash, le nombre d'objets, la date source et le statut. La table est unique sur (tenant, clé de cache).
+- Un même lieu redemandé réutilise le cache, sans nouvel appel IGN. Le blob est accordé au monde par l'ACL.
+- **WFS.** `SORTBY=cleabs`, pages de 500 objets. Au-delà de 3000 objets, la requête est refusée (`geo_data_unusable`) : on ne tronque pas en silence.
+- **Relief.** Grille d'au plus 70 × 70 points, d'un pas d'au moins 2 m, envoyée en GET par paquets de 250 points. Le POST expire, et un GET de plus de 8 ko environ renvoie 414. La valeur −99999 signifie « pas de donnée ».
+
+### 6. Construction : DAG de tâches, révisions visibles, sans Blender
+DAG `geo.*`, exécuté par le worker CPU :
+1. `fetch_relief`, `fetch_buildings` et `fetch_roads`, en parallèle ;
+2. `terrain` ;
+3. `roads` ;
+4. `buildings` ;
+5. `provenance` ;
+6. `playable` ;
+7. `play.validate`.
+
+Chaque étape commit une révision. Le studio voit donc le lieu se construire : relief, puis voies, bâtiments, provenance et point d'apparition.
+
+- **Terrain.** Maillage de la grille. Les trous de données sont comblés par les voisins et comptés comme « dérivés ».
+- **Voies.** Les tronçons fictifs et les tunnels (niveau < 0) sont exclus. Les surfaces sont rendues disjointes par ordre d'importance, puis drapées sur les triangles du terrain (STRtree). Les ponts sont signalés.
+  - Largeur : `largeur_de_chaussee` est *mesurée* ; sinon, la valeur par défaut de la classe de route est *estimée*.
+- **Bâtiments.** Les emprises sont découpées à l'AOI, simplifiées à 5 cm, et celles de moins de 2 m² sont écartées. Les bâtiments « En projet » sont exclus.
+  - Murs enfoncés de 0,6 m dans le terrain, toit plat triangulé par Delaunay contraint (`shapely`).
+  - Hauteur : `hauteur` est *mesurée* ; `altitude_maximale_toit − altitude_minimale_sol` est *dérivée* ; nombre d'étages × 3 m est *estimé* ; 6 m par défaut est *estimé*.
+- **Identifiants stables.** `bati-<cleabs[-12:]>` et `voie-<cleabs[-12:]>` : un même objet IGN garde le même ID d'un monde ou d'une reconstruction à l'autre.
+- **Catalogue.** Chaque GLB est publié sous `<entité>-<hash8>@1.0.0`, avec le générateur `terralyo.geo@1.0.0`.
+- **Pas de Blender.** Les volumes sont des données mesurées extrudées, sans habillage. L'enrichissement M5 (`POST …/enrich`) est refusé sur un lieu réel (422 `not_available_for_real_place`) : il remplacerait les emprises réelles par le village fictif.
+
+### 7. Provenance par champ, nouvelle opération `provenance.set`
+- **Classes.** Chaque champ porte une classe : `observed` (mesuré), `derived` (dérivé), `estimated` (estimé), `fictional` (fictif) ou `unknown` (inconnu), avec la source et la date de mise à jour.
+- **Composant `provenance` des entités.** Il couvre l'emprise, la hauteur, l'altitude de base, la forme du toit (estimée : toit plat) et la façade (fictive : aucune donnée observée).
+- **Provenance du monde.** Elle passe par une nouvelle opération de révision, `provenance.set`, ajoutée au schéma `event.schema.json` et aux deux réducteurs Python et TypeScript, qui restent identiques. Elle contient :
+  - le mode et l'AOI ;
+  - les sources utilisées et indisponibles ;
+  - une ligne d'attribution par source avec sa date la plus récente ;
+  - le décompte par classe ;
+  - les limites de fidélité.
+- **Studio.** La légende des classes est affichée, ainsi que la provenance champ par champ dans l'inspecteur.
+
+### 8. Replis : explicites et bornés
+| Échec | Comportement |
+|---|---|
+| Géocodeur indisponible | 503 `geo_unavailable`, saisie manuelle du point proposée |
+| Relief indisponible après les tentatives | terrain plat à l'altitude médiane du sol BD TOPO, classé « estimé », source listée comme indisponible |
+| Bâtiments ou voies indisponibles | tâche en échec, retentée si l'erreur est transitoire ; sinon 503 `geo_unavailable`, aucun monde partiel promu |
+| Trop d'objets, données inexploitables | 422 `geo_data_unusable` |
+
+### 9. Gate jouable : hauteurs exactes sur le maillage
+- Sur un terrain réel en pente, la boîte englobante (AABB) d'un maillage ne dit pas où se trouve le sol. La gate `play.validate` lit donc les triangles de nos propres GLB (`read_triangles`) près du spawn, et calcule la hauteur exacte par rayon vertical (`height_at`).
+- Elle vérifie 9 points de la capsule : le centre et 8 points sur le rayon du joueur. Un point plus haut que le sol de plus d'une marche bloque la gate.
+- Le spawn est placé sur le point de voie libre le plus proche, sinon à l'origine, sinon par recherche en spirale. Il n'est jamais à moins de 0,8 m d'un bâtiment.
+- Un lieu réel n'a pas d'interactions : le spawn porte `play.require_interactions: false` (mode exploration).
+
+### 10. Dépendances
+- `pyproj==3.8.0` (MIT) et `shapely==2.2.0` (BSD-3), qui apporte `numpy`, sont ajoutées à `requirements.domain.txt`. Elles sont en roues binaires, sans compilation dans l'image. Rien n'est ajouté à `requirements.txt` ni au Dockerfile du châssis.
+- Migration `0006_wf` : colonne `wf_worlds.aoi` et table `wf_geo_acquisitions`.
+
+## Conséquences
+- Un lieu réel est fidèle en volumes et en relief, pas photoréaliste : façades, toits et matériaux ne sont pas observés, et l'interface le dit. L'enrichissement des bâtiments réels (D032) reste à faire. Il devra s'appuyer sur les attributs BD TOPO et conserver la provenance.
+- Seule la France métropolitaine est couverte (EPSG:2154). Une autre région demanderait de nouvelles sources et un nouvel ADR.
+- La production appelle `data.geopf.fr` depuis le VPS. C'est un service public gratuit, sans clé, sous licence ouverte, et donc sans dépense annexe.
+- Les tests restent hors ligne par défaut (fixture IGN synthétique). Le test réel est opt-in : `WF_GEO_LIVE=1` pour pytest, `E2E_GEO_LIVE=1` pour Playwright. Il ne vise que des lieux publics.

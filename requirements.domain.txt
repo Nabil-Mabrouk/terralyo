@@ -6,3 +6,7 @@
 #   python-multipart==0.0.20
 jsonschema==4.25.1
 referencing==0.37.0
+# M6 — géographie : projections Lambert-93 (PROJ embarqué, sans grille réseau)
+# et géométrie des emprises (découpe, validité, triangulation contrainte).
+pyproj==3.8.0
+shapely==2.2.0

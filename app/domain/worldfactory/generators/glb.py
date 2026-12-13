@@ -212,6 +212,65 @@ def parse_glb(data: bytes) -> dict:
     return document
 
 
+def read_triangles(data: bytes) -> list[tuple[tuple[float, ...], ...]] | None:
+    """Triangles of a GLB written by encode_glb (one node, no node transform).
+
+    Returns None for any other layout (node transforms, several nodes, sparse
+    or non-float positions): callers then fall back to bounding boxes.
+    """
+    document = parse_glb(data)
+    nodes = document.get("nodes") or []
+    if len(nodes) != 1 or set(nodes[0]) - {"mesh", "name"}:
+        return None
+    json_len = struct.unpack_from("<I", data, 12)[0]
+    binary = data[28 + json_len:]
+
+    def view_bytes(accessor: dict) -> bytes:
+        view = document["bufferViews"][accessor["bufferView"]]
+        start = view.get("byteOffset", 0) + accessor.get("byteOffset", 0)
+        return binary[start:start + view["byteLength"]]
+
+    triangles = []
+    for mesh in document.get("meshes", []):
+        for primitive in mesh["primitives"]:
+            if primitive.get("mode", 4) != 4 or "indices" not in primitive:
+                return None
+            pos = document["accessors"][primitive["attributes"]["POSITION"]]
+            idx = document["accessors"][primitive["indices"]]
+            if pos["componentType"] != _FLOAT or pos["type"] != "VEC3" or "sparse" in pos:
+                return None
+            fmt = {_UNSIGNED_SHORT: "H", _UNSIGNED_INT: "I"}.get(idx["componentType"])
+            if fmt is None:
+                return None
+            positions = struct.unpack_from(f"<{pos['count'] * 3}f", view_bytes(pos))
+            indices = struct.unpack_from(f"<{idx['count']}{fmt}", view_bytes(idx))
+            for i in range(0, len(indices) - 2, 3):
+                triangles.append(tuple(tuple(positions[3 * k:3 * k + 3])
+                                       for k in indices[i:i + 3]))
+    return triangles
+
+
+def height_at(triangles, x: float, z: float) -> float | None:
+    """Highest surface hit by a vertical ray at (x, z) in the triangles' frame, or None."""
+    best = None
+    for (ax, ay, az), (bx, by, bz), (cx, cy, cz) in triangles:
+        if (x < min(ax, bx, cx) or x > max(ax, bx, cx)
+                or z < min(az, bz, cz) or z > max(az, bz, cz)):
+            continue
+        det = (bz - cz) * (ax - cx) + (cx - bx) * (az - cz)
+        if abs(det) < 1e-12:
+            continue  # vertical face: no area seen from above
+        u = ((bz - cz) * (x - cx) + (cx - bx) * (z - cz)) / det
+        v = ((cz - az) * (x - cx) + (ax - cx) * (z - cz)) / det
+        w = 1.0 - u - v
+        if min(u, v, w) < -1e-9:
+            continue
+        y = u * ay + v * by + w * cy
+        if best is None or y > best:
+            best = y
+    return best
+
+
 def glb_bounds(data: bytes) -> list[list[float]]:
     """Local AABB [[min], [max]] from the POSITION accessors' min/max (mesh nodes
     without transforms, as written by encode_glb)."""

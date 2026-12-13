@@ -23,8 +23,9 @@ from app.domain.worldfactory import catalogue, journal
 from app.domain.worldfactory.edits import asset_bounds, ensure_ambience
 from app.domain.worldfactory.errors import WFError, conflict, not_found, unprocessable
 from app.domain.worldfactory.generators import gameplay
-from app.domain.worldfactory.generators.glb import parse_glb
-from app.domain.worldfactory.models import Branch, PlaySave, Revision, utcnow
+from app.domain.worldfactory.blobs import read_blob_bytes
+from app.domain.worldfactory.generators.glb import height_at, parse_glb, read_triangles
+from app.domain.worldfactory.models import Blob, Branch, PlaySave, Revision, utcnow
 from app.domain.worldfactory.runs import TaskContext, TaskOutcome, add_run
 from app.domain.worldfactory.tenancy import WFContext
 from app.domain.worldfactory.worlds import get_branch
@@ -113,17 +114,56 @@ async def gameplay_setup(factory: async_sessionmaker[AsyncSession],
     )
 
 
+async def exact_heights(db: AsyncSession, tenant_id: str, scene: dict,
+                        bounds: dict) -> dict[str, list[float | None]]:
+    """Real surface heights under the spawn capsule, for mesh colliders near it.
+
+    Only meshes in the simple layout of our own GLB writer are measured
+    (glb.read_triangles); any other mesh keeps the bounding-box judgement.
+    """
+    entities = {e["entity_id"]: e for e in scene["entities"]}
+    spawns = [e for e in entities.values() if "spawn" in (e.get("components") or {})]
+    if len(spawns) != 1:
+        return {}
+    matrices = gameplay.world_matrices(entities)
+    m = matrices[spawns[0]["entity_id"]]
+    sx, sz = m[0][3], m[2][3]
+    reach = gameplay.PLAYER_RADIUS + 0.01
+    samples = gameplay.capsule_samples(sx, sz)
+    out: dict[str, list[float | None]] = {}
+    for eid, lo, hi in gameplay.solid_aabbs(scene, bounds):
+        entity = entities[eid]
+        collision = (entity.get("components") or {}).get("collision") or {}
+        if collision.get("shape") != "mesh" or eid in out:
+            continue
+        if not (lo[0] - reach <= sx <= hi[0] + reach and lo[2] - reach <= sz <= hi[2] + reach):
+            continue
+        asset = scene["assets"].get(entity["asset_ref"]) or {}
+        blob = await db.get(Blob, asset.get("sha256"))
+        if blob is None:
+            continue
+        triangles = read_triangles(await read_blob_bytes(db, blob))
+        if triangles is None:
+            continue
+        w = matrices[eid]
+        world = [tuple(tuple(w[i][0] * p[0] + w[i][1] * p[1] + w[i][2] * p[2] + w[i][3]
+                             for i in range(3)) for p in tri) for tri in triangles]
+        out[eid] = [height_at(world, x, z) for x, z in samples]
+    return out
+
+
 async def play_validate(factory: async_sessionmaker[AsyncSession],
                         ctx: TaskContext) -> TaskOutcome:
     started = time.perf_counter()
     async with factory() as db:
         branch, revision, scene = await _head_scene(db, ctx)
         bounds = await asset_bounds(db, ctx.tenant_id, scene)
+        heights = await exact_heights(db, ctx.tenant_id, scene, bounds)
     if not revision.playable:
         raise unprocessable("not_playable",
                             "la révision de travail n'est pas marquée jouable "
                             "(lancez « Rendre jouable »)")
-    report = gameplay.validate_scene(scene, bounds)
+    report = gameplay.validate_scene(scene, bounds, heights)
     report["revision_id"] = revision.id
     report["duration_ms"] = round((time.perf_counter() - started) * 1000, 1)
     if not report["ok"]:

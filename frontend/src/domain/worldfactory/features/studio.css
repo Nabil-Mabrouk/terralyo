@@ -206,3 +206,27 @@
 .wf-qa-pair figcaption { font-size: 11px; opacity: 0.75; margin-top: 2px; }
 .wf-qa-shot { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 4px; background: #1b1f24; }
 div.wf-qa-shot { display: grid; place-items: center; }
+
+/* M6 — real place: mode switch, address search, provenance. */
+.wf-mode { display: inline-flex; gap: 4px; margin-bottom: 12px; background: var(--wf-surface); border: 1px solid var(--wf-border); border-radius: 8px; padding: 4px; }
+.wf-mode button { background: transparent; color: var(--wf-muted); border: 0; border-radius: 6px; padding: 6px 12px; font: inherit; cursor: pointer; }
+.wf-mode button.wf-sel { background: var(--wf-surface-2); color: var(--wf-text); }
+.wf-mode button:focus-visible { outline: 2px solid var(--wf-accent); outline-offset: 2px; }
+.wf-create input[type="search"], .wf-manual input { flex: 1; background: var(--wf-bg); color: var(--wf-text); border: 1px solid var(--wf-border); border-radius: 6px; padding: 9px 10px; font: inherit; }
+.wf-address-search { display: grid; gap: 8px; }
+.wf-candidates { border: 1px solid var(--wf-border); border-radius: 8px; padding: 10px 12px; display: grid; gap: 6px; margin: 0; }
+.wf-candidates legend { font-weight: 600; padding: 0 4px; }
+.wf-candidate { display: flex; gap: 8px; align-items: baseline; cursor: pointer; }
+.wf-candidate-off { opacity: .5; cursor: not-allowed; }
+.wf-radius { display: grid; gap: 4px; font-weight: 600; }
+.wf-warn { color: var(--wf-amber); }
+.wf-real-place { border: 1px solid var(--wf-border); border-radius: 8px; padding: 8px 10px; margin-bottom: 10px; }
+.wf-attribution { margin: 4px 0; padding-left: 16px; }
+.wf-prov { list-style: none; padding: 0; margin: 0; display: grid; gap: 4px; }
+.wf-prov li { display: flex; gap: 6px; align-items: baseline; font-size: 12px; }
+.wf-prov-chip { display: inline-block; font-size: 11px; padding: 0 6px; border-radius: 999px; border: 1px solid var(--wf-border); white-space: nowrap; }
+.wf-prov-observed { border-color: var(--wf-accent); color: var(--wf-accent); }
+.wf-prov-derived { border-color: #8fb4e3; color: #8fb4e3; }
+.wf-prov-estimated { border-color: var(--wf-amber); color: var(--wf-amber); }
+.wf-prov-fictional { border-color: #c58fe3; color: #c58fe3; }
+.wf-prov-unknown { color: var(--wf-muted); }

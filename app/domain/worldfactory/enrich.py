@@ -37,7 +37,7 @@ from app.domain.worldfactory.blobs import grant_world_blobs
 from app.domain.worldfactory.models import Branch, Task
 from app.domain.worldfactory.runs import TaskContext, TaskOutcome, add_run
 from app.domain.worldfactory.tenancy import WFContext
-from app.domain.worldfactory.worlds import get_branch
+from app.domain.worldfactory.worlds import get_branch, get_world
 
 PLACER = "terralyo.placer@1.0.0"
 SIDEWALK_M = 3.5  # carriageway edge to the building line
@@ -140,6 +140,12 @@ PERF_PATH = [[0.0, 1.7, 40.0], [0.0, 1.7, 10.0], [8.0, 1.7, 2.0], [20.0, 1.7, -2
 async def create_enrich_run(db: AsyncSession, ctx: WFContext, world_id: str,
                             branch_id: str) -> dict:
     await get_branch(db, ctx, world_id, branch_id)
+    world = await get_world(db, ctx, world_id)
+    if world.input_mode == "address":
+        # The M5 enrichment places Blender kits on the fictional block's layout;
+        # real buildings are enriched by D032 (materials and roofs from BD TOPO).
+        raise unprocessable("not_available_for_real_place",
+                            "l'enrichissement Blender d'un lieu réel arrive avec D032 (M6)")
     branch = await journal.lock_branch(db, branch_id, ctx.tenant_id)
     if branch.active_mutation_run is not None:
         raise conflict("branch_busy", "a run is already modifying this branch",

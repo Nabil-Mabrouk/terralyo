@@ -1,6 +1,6 @@
 # E2E terralyo (Playwright)
 
-Paquet séparé pour ne pas toucher au `package.json` du châssis. Lance les parcours M1 à M4 contre une pile locale réelle : API, worker, Vite, PostgreSQL.
+Paquet séparé pour ne pas toucher au `package.json` du châssis. Lance les parcours M1 à M4, et M6 en opt-in, contre une pile locale réelle : API, worker, Vite, PostgreSQL.
 
 ## Pré-requis
 - PostgreSQL local jetable (ex. `docker run -d --name terralyo-wf-testdb -e POSTGRES_USER=wf -e POSTGRES_PASSWORD=wf -p 55432:5432 postgres:16.3-alpine`, base `wf_e2e`).
@@ -25,6 +25,8 @@ Si `localhost` ne joint plus le conteneur PostgreSQL (Docker Desktop, IPv6), uti
 
 Le front parle à `:8010`, un proxy TCP ouvert par les tests (`tests/netcut.ts`) qui relaie vers `:8000` et peut couper les connexions pour le test de reconnexion (`setOffline` ne coupe pas un flux SSE déjà ouvert).
 
-Les captures sont écrites dans `docs/world-factory/development/evidence/M1/` à `…/M4/`.
+`m6-address.spec.ts` (AT-02, test réel) n'est lancé qu'avec `E2E_GEO_LIVE=1` : il appelle les vrais services IGN (géocodage, BD TOPO, RGE ALTI). Il couvre une recherche ambiguë (« rue de la paix », aucun candidat présélectionné), le choix de la Place du Capitole à Toulouse, la construction en direct, l'attribution et la provenance d'un bâtiment dans l'inspecteur. L'API doit avoir accès à Internet. La version hors ligne (fixture synthétique) est couverte par `tests/domain/test_m6.py`.
+
+Les captures sont écrites dans `docs/world-factory/development/evidence/M1/` à `…/M6/`.
 
 Chaque passe crée environ quatre mondes ; le quota est de 50 par tenant (`WF_MAX_WORLDS_PER_TENANT`). Recréer la base jetable quand il approche : `docker exec terralyo-wf-testdb dropdb -U wf wf_e2e && docker exec terralyo-wf-testdb createdb -U wf wf_e2e`, puis relancer `prepare_db.py`.

@@ -9,6 +9,8 @@ from app.domain.worldfactory import journal, protocol
 from app.domain.worldfactory.config import get_wf_settings
 from app.domain.worldfactory.errors import WFError, not_found, unprocessable
 from app.domain.worldfactory.generators import gameplay, greybox
+from app.domain.worldfactory.geo import aoi, geocode, sources
+from app.domain.worldfactory.geo import handlers as geo_handlers
 from app.domain.worldfactory.models import Branch, Revision, Run, World
 from app.domain.worldfactory.runs import add_run
 from app.domain.worldfactory.tenancy import WFContext
@@ -30,6 +32,7 @@ def world_wire(world: World, branch: Branch | None, last_run_id: str | None = No
         "prompt": world.prompt,
         "brief": world.brief,
         "seed": world.seed,
+        "aoi": world.aoi,
         "created_at": world.created_at.isoformat() if world.created_at else None,
         "branch": None if branch is None else {
             "branch_id": branch.id,
@@ -49,9 +52,9 @@ async def create_world(db: AsyncSession, ctx: WFContext, body: dict) -> dict:
         protocol.validate("create-world", body)
     except protocol.ProtocolError as exc:
         raise unprocessable("validation_error", str(exc)) from exc
-    if body["mode"] != "prompt":
+    if body["mode"] == "transform":
         raise unprocessable("mode_not_available",
-                            "address and transform modes arrive with milestone M6")
+                            "transform mode (real place + prompt) arrives with milestone M7")
     budget = body["budget"]
     if budget["mode"] != "LOCAL_ONLY":
         raise unprocessable("budget_mode_unavailable",
@@ -70,6 +73,9 @@ async def create_world(db: AsyncSession, ctx: WFContext, body: dict) -> dict:
     ).scalar_one()
     if active >= settings.max_active_runs_per_tenant:
         raise WFError(429, "quota_exceeded", "an active run already exists")
+
+    if body["mode"] == "address":
+        return await _create_address_world(db, ctx, body, budget)
 
     prompt = body["prompt"].strip()
     seed = body.get("seed", random.SystemRandom().randrange(1, 2**31 - 1))
@@ -102,6 +108,68 @@ async def create_world(db: AsyncSession, ctx: WFContext, body: dict) -> dict:
         "world_id": world.id,
         "branch_id": branch.id,
         "run_id": run.id,
+        "urls": {"snapshot": f"{base}/snapshot", "events": f"{base}/events",
+                 "run": f"/api/wf/v1/runs/{run.id}"},
+    }
+
+
+async def _create_address_world(db: AsyncSession, ctx: WFContext, body: dict,
+                                budget: dict) -> dict:
+    """Real place (M6): the point was chosen by the user among geocoded candidates
+    (or typed by hand); the AOI is fixed now, the data is fetched by the run."""
+    settings = get_wf_settings()
+    location = body["location"]
+    if location["source_id"] not in (geocode.SOURCE_ID, sources.MANUAL_POINT):
+        raise unprocessable("unknown_location_source",
+                            f"source de localisation inconnue : {location['source_id']}")
+    if not settings.geo_network:
+        raise WFError(503, "geo_unavailable",
+                      "accès aux données géographiques désactivé sur ce serveur",
+                      {"retryable": False})
+    try:
+        area = aoi.compute(location["longitude"], location["latitude"], float(body["radius_m"]))
+    except aoi.OutsideCoverage as exc:
+        raise unprocessable("outside_coverage", str(exc)) from exc
+    except ValueError as exc:
+        raise unprocessable("invalid_radius", str(exc)) from exc
+    area["location_source_id"] = location["source_id"]
+    seed = body.get("seed", random.SystemRandom().randrange(1, 2**31 - 1))
+    name = (body.get("name") or "").strip()[:200] or \
+        f"Lieu réel {location['latitude']:.5f}, {location['longitude']:.5f}"
+    world = World(
+        tenant_id=ctx.tenant_id, name=name, input_mode="address", prompt=None, seed=seed,
+        created_by=ctx.user_id, aoi=area,
+        brief={
+            "interpreted": False,
+            "summary": (f"Lieu réel : carré de {area['size_m']:g} m autour du point choisi "
+                        f"(rayon {area['radius_m']:g} m + marge {area['margin_m']:g} m). "
+                        "Relief, voies et bâtiments mesurés par l'IGN."),
+            "dimensions_m": [area["size_m"], area["size_m"]],
+            "limits": ["Volumes mesurés, façades et toits non observés (M6)",
+                       "France métropolitaine uniquement",
+                       "Ni photoréaliste ni intérieurs réels"],
+        },
+    )
+    db.add(world)
+    await db.flush()
+    branch = Branch(tenant_id=ctx.tenant_id, world_id=world.id, name="main",
+                    last_event_seq=0, next_revision_ordinal=0)
+    db.add(branch)
+    await db.flush()
+    await journal.create_root_revision(db, branch, {
+        "mode": "real_address", "generator": geo_handlers.GEN, "photorealistic": False,
+        "geographic_fidelity": "measured", "status": "acquisition en cours", "aoi": area,
+        "sources": [], "attribution": [],
+    })
+    run, _ = await add_run(db, branch, kind="create", plan=geo_handlers.plan(), budget=budget,
+                           inputs={"seed": seed})
+    await db.flush()
+    base = f"/api/wf/v1/worlds/{world.id}/branches/{branch.id}"
+    return {
+        "world_id": world.id,
+        "branch_id": branch.id,
+        "run_id": run.id,
+        "aoi": area,
         "urls": {"snapshot": f"{base}/snapshot", "events": f"{base}/events",
                  "run": f"/api/wf/v1/runs/{run.id}"},
     }

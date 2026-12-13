@@ -287,8 +287,22 @@ def solid_aabbs(scene: dict, bounds: dict[str, list[list[float]]]) -> list[tuple
 
 # ---------------------------------------------------------------------- gate
 
-def validate_scene(scene: dict, bounds: dict[str, list[list[float]]]) -> dict:
-    """Structural play gate. Returns {"ok", "checks": [{name, ok, detail}], "spawn"}."""
+def capsule_samples(x: float, z: float) -> list[tuple[float, float]]:
+    """Centre, then 8 points on the capsule's circle (ground and clearance probes)."""
+    return [(x, z)] + [(x + PLAYER_RADIUS * math.cos(a), z + PLAYER_RADIUS * math.sin(a))
+                       for a in (k * math.pi / 4 for k in range(8))]
+
+
+def validate_scene(scene: dict, bounds: dict[str, list[list[float]]],
+                   heights: dict[str, list[float | None]] | None = None) -> dict:
+    """Structural play gate. Returns {"ok", "checks": [{name, ok, detail}], "spawn"}.
+
+    `heights`: for mesh colliders measured exactly (vertical rays at
+    capsule_samples of the spawn), the surface height per sample. Those
+    colliders are judged on their real surface instead of their bounding box,
+    which on a real terrain spans the whole relief.
+    """
+    exact = heights or {}
     checks: list[dict] = []
 
     def check(name: str, ok: bool, detail: str) -> None:
@@ -327,8 +341,12 @@ def validate_scene(scene: dict, bounds: dict[str, list[list[float]]]) -> dict:
         elif kind == "toggle_audio" and "audio" not in (e.get("components") or {}):
             bad.append(f"{e['entity_id']}: activation sonore sans source")
     interactions = sum(1 for e in entities if (e.get("components") or {}).get("interaction"))
-    check("interactions_valid", not bad and interactions > 0,
-          f"{interactions} interaction(s)" if not bad else "; ".join(bad[:5]))
+    # A real place (M6) is explored, not staged: interactions are optional there.
+    required = not (len(spawns) == 1 and ((spawns[0].get("components") or {}).get("play") or {})
+                    .get("require_interactions") is False)
+    check("interactions_valid", not bad and (interactions > 0 or not required),
+          ("; ".join(bad[:5]) if bad else f"{interactions} interaction(s)"
+           + ("" if required else " (mode exploration : aucune requise)")))
 
     spawn_info = None
     if len(spawns) == 1:
@@ -340,9 +358,11 @@ def validate_scene(scene: dict, bounds: dict[str, list[list[float]]]) -> dict:
         inside = all(play_bounds["min"][i] <= v <= play_bounds["max"][i]
                      for i, v in enumerate((sx, sy, sz)))
         check("spawn_in_bounds", inside, f"spawn ({sx:.2f}, {sy:.2f}, {sz:.2f})")
-        solids = solid_aabbs(scene, bounds)
+        solids = [s for s in solid_aabbs(scene, bounds) if s[0] not in exact]
         below = [(eid, hi[1]) for eid, lo, hi in solids
                  if lo[0] <= sx <= hi[0] and lo[2] <= sz <= hi[2] and hi[1] <= sy + STEP_M]
+        below += [(eid, samples[0]) for eid, samples in exact.items()
+                  if samples and samples[0] is not None and samples[0] <= sy + STEP_M]
         ground = max(below, key=lambda item: item[1], default=None)
         grounded = ground is not None and sy - ground[1] <= 1.0
         check("spawn_grounded", grounded,
@@ -350,11 +370,17 @@ def validate_scene(scene: dict, bounds: dict[str, list[list[float]]]) -> dict:
         top = (ground[1] if ground else sy)
         lo_c = [sx - PLAYER_RADIUS, top + STEP_M, sz - PLAYER_RADIUS]
         hi_c = [sx + PLAYER_RADIUS, top + PLAYER_HEIGHT, sz + PLAYER_RADIUS]
-        blocking = sorted({eid for eid, lo, hi in solids
-                           if all(lo[i] < hi_c[i] and hi[i] > lo_c[i] for i in range(3))})
+        blocking = {eid for eid, lo, hi in solids
+                    if all(lo[i] < hi_c[i] and hi[i] > lo_c[i] for i in range(3))}
+        # Exact surfaces block only if they rise above a step within the capsule.
+        blocking |= {eid for eid, samples in exact.items()
+                     if any(h is not None and top + STEP_M < h for h in samples)}
+        blocking = sorted(blocking)
         check("spawn_clear", not blocking,
               "capsule libre" if not blocking else f"capsule en collision : {', '.join(blocking)}")
         spawn_info = {"entity_id": spawn["entity_id"], "position_m": [sx, sy, sz],
-                      "ground": ground[0] if ground else None, "solid_colliders": len(solids)}
+                      "ground": ground[0] if ground else None,
+                      "solid_colliders": len(solids) + len(exact),
+                      "exact_surfaces": sorted(exact)}
     return {"ok": all(c["ok"] for c in checks), "checks": checks, "spawn": spawn_info,
             "capsule": {"radius_m": PLAYER_RADIUS, "height_m": PLAYER_HEIGHT}}

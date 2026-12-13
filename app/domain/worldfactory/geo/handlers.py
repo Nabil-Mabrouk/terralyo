@@ -1,0 +1,389 @@
+"""Task handlers of the address -> world pipeline (D031), run by the server CPU worker.
+
+DAG (geo.plan): three cached acquisitions in parallel, then terrain, roads,
+buildings, world provenance, spawn, and the play gate. Each build stage is a
+revision of its own, so the place appears step by step in the studio.
+"""
+
+import time
+
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+
+from app.domain.worldfactory import catalogue
+from app.domain.worldfactory.errors import WFError, unprocessable
+from app.domain.worldfactory.generators import gameplay
+from app.domain.worldfactory.generators.glb import parse_glb
+from app.domain.worldfactory.geo import acquire, build, fetch
+from app.domain.worldfactory.geo.sources import SOURCES
+from app.domain.worldfactory.jobs import dependency_results
+from app.domain.worldfactory.models import World
+from app.domain.worldfactory.runs import TaskContext, TaskOutcome
+
+GEN = f"{build.GENERATOR_ID}@{build.GENERATOR_VERSION}"
+
+
+def plan() -> list[dict]:
+    fetch_timeout = 240
+    return [
+        {"key": "fetch_relief", "handler": "geo.fetch", "title": "Relief (IGN RGE ALTI)",
+         "weight": 2, "inputs": {"layer": "relief"}, "timeout_seconds": fetch_timeout},
+        {"key": "fetch_buildings", "handler": "geo.fetch", "title": "Bâtiments (IGN BD TOPO)",
+         "weight": 2, "inputs": {"layer": "buildings"}, "timeout_seconds": fetch_timeout},
+        {"key": "fetch_roads", "handler": "geo.fetch", "title": "Voies (IGN BD TOPO)",
+         "weight": 1, "inputs": {"layer": "roads"}, "timeout_seconds": fetch_timeout},
+        {"key": "terrain", "handler": "geo.terrain", "title": "Relief réel",
+         "weight": 2, "depends_on": ["fetch_relief", "fetch_buildings"]},
+        {"key": "roads", "handler": "geo.roads", "title": "Voies drapées sur le relief",
+         "weight": 2, "depends_on": ["terrain", "fetch_roads"]},
+        {"key": "buildings", "handler": "geo.buildings", "title": "Bâtiments extrudés",
+         "weight": 3, "depends_on": ["terrain", "fetch_buildings", "roads"]},
+        {"key": "provenance", "handler": "geo.provenance", "title": "Provenance et attribution",
+         "weight": 1, "depends_on": ["terrain", "roads", "buildings", "fetch_relief",
+                                     "fetch_buildings", "fetch_roads"]},
+        {"key": "playable", "handler": "geo.playable", "title": "Point d'apparition et limites",
+         "weight": 1, "depends_on": ["provenance", "terrain", "fetch_buildings", "fetch_roads"]},
+        {"key": "validate", "handler": "play.validate", "title": "Validation jouable et promotion stable",
+         "weight": 1, "depends_on": ["playable"]},
+    ]
+
+
+async def _world_aoi(db: AsyncSession, ctx: TaskContext) -> dict:
+    world = (await db.execute(select(World).where(
+        World.id == ctx.world_id, World.tenant_id == ctx.tenant_id))).scalar_one()
+    if not world.aoi:
+        raise unprocessable("not_a_real_place", "ce monde n'a pas de zone géographique")
+    return world.aoi
+
+
+def _source_ref(record, source_id: str | None = None) -> build.SourceRef:
+    sid = source_id or record.source_id
+    return build.SourceRef(
+        source_id=sid,
+        source_version=(f"{record.dataset} ({record.source_updated})" if record.source_updated
+                        else record.dataset),
+        acquired_at=record.acquired_at.isoformat() if record.acquired_at else None,
+        license_ref=SOURCES[sid].license_ref)
+
+
+async def _acquisition(db: AsyncSession, ctx: TaskContext, result: dict):
+    acquisition_id = (result.get("acquisition") or {}).get("acquisition_id")
+    if not acquisition_id:
+        return None, None
+    return await acquire.load(db, ctx.tenant_id, acquisition_id)
+
+
+async def _terrain(db: AsyncSession, ctx: TaskContext, area: dict,
+                   terrain_result: dict) -> tuple[build.Terrain, build.SourceRef | None]:
+    relief = None
+    source = None
+    if terrain_result.get("relief_acquisition_id"):
+        record, relief = await acquire.load(db, ctx.tenant_id,
+                                            terrain_result["relief_acquisition_id"])
+        source = _source_ref(record)
+    terrain = build.make_terrain(area, relief, terrain_result.get("fallback_h0"))
+    return terrain, (None if terrain.flat else source)
+
+
+async def _publish(db: AsyncSession, ctx: TaskContext, asset_ref: str, builder, category: str,
+                   tags: list[str], params: dict) -> tuple[dict, bool]:
+    resolved = await catalogue.ensure_generated(
+        db, ctx.tenant_id, asset_ref=asset_ref, build=builder, validate=parse_glb,
+        media_type="model/gltf-binary", category=category, tags=tags,
+        cache_inputs={"generator": build.GENERATOR_ID,
+                      "generator_version": build.GENERATOR_VERSION,
+                      "asset_ref": asset_ref, "params": params})
+    return catalogue.descriptor(resolved.version), resolved.reused
+
+
+def _entity(entity_id: str, asset_ref: str, position, components: dict,
+            rotation=(0.0, 0.0, 0.0)) -> dict:
+    return {"entity_id": entity_id, "parent_id": None, "asset_ref": asset_ref,
+            "transform": {"position_m": [round(v, 4) for v in position],
+                          "rotation_deg": list(rotation), "scale": [1.0, 1.0, 1.0]},
+            "overrides": {}, "components": components, "initial_state": {},
+            "chunk_id": build.CHUNK}
+
+
+# ------------------------------------------------------------------- handlers
+
+async def geo_fetch(factory: async_sessionmaker[AsyncSession], ctx: TaskContext) -> TaskOutcome:
+    started = time.perf_counter()
+    layer = ctx.inputs.get("layer")
+    async with factory() as db:
+        area = await _world_aoi(db, ctx)
+        if layer == "relief":
+            descriptor = acquire.relief_descriptor(area)
+        elif layer in acquire.LAYERS:
+            descriptor = acquire.wfs_descriptor(area, layer)
+        else:
+            raise unprocessable("invalid_layer", f"couche inconnue : {layer}")
+        try:
+            acquired = await acquire.acquire(db, ctx.tenant_id, ctx.world_id, descriptor)
+        except acquire.AcquisitionError as exc:
+            raise WFError(422, "geo_data_unusable", str(exc)) from exc
+        except fetch.GeoUnavailable as exc:
+            final = not exc.retryable or ctx.attempt >= 2
+            if layer == "relief" and final:
+                # Documented fallback: a flat terrain, marked estimated (never silent).
+                return TaskOutcome(result={
+                    "layer": layer, "fallback": "flat_terrain",
+                    "fallback_reason": exc.reason, "source_id": exc.source_id,
+                    "external_cost": "0"})
+            if exc.retryable and not final:
+                raise RuntimeError(f"source indisponible ({exc.source_id}) : {exc.reason}") from exc
+            raise WFError(503, "geo_unavailable",
+                          f"{SOURCES[exc.source_id].name if exc.source_id in SOURCES else exc.source_id}"
+                          f" indisponible : {exc.reason}") from exc
+    return TaskOutcome(result={
+        "layer": layer, "acquisition": acquire.acquisition_wire(acquired.record),
+        "reused": acquired.reused, "external_cost": "0",
+        "duration_ms": round((time.perf_counter() - started) * 1000, 1)})
+
+
+async def geo_terrain(factory: async_sessionmaker[AsyncSession], ctx: TaskContext) -> TaskOutcome:
+    started = time.perf_counter()
+    async with factory() as db:
+        deps = await dependency_results(db, ctx)
+        area = await _world_aoi(db, ctx)
+        relief_record, relief = await _acquisition(db, ctx, deps["fetch_relief"])
+        _, buildings = await _acquisition(db, ctx, deps["fetch_buildings"])
+        grounds = sorted(float(f["properties"]["altitude_minimale_sol"])
+                         for f in (buildings or {}).get("features", [])
+                         if isinstance((f.get("properties") or {}).get("altitude_minimale_sol"),
+                                       (int, float)))
+        fallback_h0 = grounds[len(grounds) // 2] if grounds else None
+        terrain = build.make_terrain(area, relief, fallback_h0)
+        source = _source_ref(relief_record) if relief_record and not terrain.flat else None
+        params = {"grid": terrain.grid, "h0": terrain.h0, "flat": terrain.flat,
+                  "heights_hash": build.short_hash([round(h, 3) for h in terrain.heights])}
+        asset_ref = f"geo-terrain-{build.short_hash(params)}@{build.GENERATOR_VERSION}"
+        descriptor, reused = await _publish(db, ctx, asset_ref, lambda: build.terrain_glb(terrain),
+                                            "terrain/real", ["terrain", "real-place", "rge-alti"],
+                                            params)
+        await db.commit()
+    if terrain.flat:
+        relief_prov = build.prov("elevation", "estimated",
+                                 "relief indisponible : terrain plat à l'altitude médiane du sol "
+                                 "des bâtiments (BD TOPO)" if fallback_h0 is not None
+                                 else "relief indisponible : terrain plat")
+    else:
+        relief_prov = build.prov(
+            "elevation", "observed" if not terrain.filled else "derived",
+            f"grille RGE ALTI au pas de {terrain.grid['spacing_m']:.2f} m, interpolation plane"
+            + (f" ; {terrain.filled} point(s) sans donnée complétés par voisinage"
+               if terrain.filled else ""), source)
+    lows, highs = min(terrain.heights), max(terrain.heights)
+    entity = _entity("terrain", asset_ref, (0.0, 0.0, 0.0), {
+        "label": "Relief réel", "collision": {"shape": "mesh"},
+        "terrain": {"h0_m": terrain.h0, "relief_m": round(highs - lows, 2),
+                    "spacing_m": terrain.grid["spacing_m"], "flat": terrain.flat,
+                    "datum": "NGF-IGN69 (altitude orthométrique)"},
+        "provenance": [relief_prov],
+    })
+    half = area["size_m"] / 2
+    return TaskOutcome(
+        operations=[
+            {"op": "asset.bind", "asset_ref": asset_ref, "asset": descriptor},
+            {"op": "environment.set", "environment": {
+                "sun": {"azimuth_deg": 210.0, "elevation_deg": 40.0}, "sky": "clear",
+                "time_of_day": "afternoon", "seed": ctx.seed}},
+            {"op": "entity.upsert", "entity": entity},
+        ],
+        reason=("Relief réel : " + (f"{highs - lows:.1f} m de dénivelé sur {area['size_m']:g} m"
+                                    if not terrain.flat else "terrain plat (relief indisponible)")),
+        impact={"entities": ["terrain"], "chunks": [build.CHUNK],
+                "aabb": {"min": [-half, lows - terrain.h0, -half],
+                         "max": [half, highs - terrain.h0, half]}},
+        result={"generator": GEN, "h0": terrain.h0, "flat": terrain.flat,
+                "filled": terrain.filled, "fallback_h0": fallback_h0,
+                "relief_acquisition_id": relief_record.id if relief_record else None,
+                "classification": relief_prov["classification"], "reused": reused,
+                "external_cost": "0",
+                "duration_ms": round((time.perf_counter() - started) * 1000, 1)})
+
+
+async def geo_roads(factory: async_sessionmaker[AsyncSession], ctx: TaskContext) -> TaskOutcome:
+    started = time.perf_counter()
+    async with factory() as db:
+        deps = await dependency_results(db, ctx)
+        area = await _world_aoi(db, ctx)
+        terrain, _ = await _terrain(db, ctx, area, deps["terrain"])
+        record, roads = await _acquisition(db, ctx, deps["fetch_roads"])
+        plans, stats = build.plan_roads(area, roads or {}, _source_ref(record))
+        triangles = build.terrain_triangles(terrain)
+        tree = build.STRtree(triangles)
+        operations, ids, reuse = [], [], {"reused": 0, "created": 0}
+        for road in plans:
+            glb = road.glb(terrain, tree, triangles)
+            if glb is None:
+                continue
+            params = {"feature_id": road.feature_id, "glb": build.short_hash(list(glb))}
+            asset_ref = f"{road.entity_id}-{params['glb']}@{build.GENERATOR_VERSION}"
+            descriptor, reused = await _publish(db, ctx, asset_ref, lambda glb=glb: glb,
+                                                "infrastructure/real-road",
+                                                ["road", "real-place", "bdtopo"], params)
+            reuse["reused" if reused else "created"] += 1
+            operations.append({"op": "asset.bind", "asset_ref": asset_ref, "asset": descriptor})
+            operations.append({"op": "entity.upsert", "entity": _entity(
+                road.entity_id, asset_ref, (0.0, 0.0, 0.0), road.components)})
+            ids.append(road.entity_id)
+        await db.commit()
+    result = {"generator": GEN, "stats": stats, "entities": len(ids), "catalogue": reuse,
+              "external_cost": "0", "duration_ms": round((time.perf_counter() - started) * 1000, 1)}
+    if not operations:
+        result["empty"] = True
+        return TaskOutcome(result=result)
+    return TaskOutcome(operations=operations,
+                       reason=f"{len(ids)} voie(s) réelle(s) drapée(s) sur le relief",
+                       impact={"entities": ids, "chunks": [build.CHUNK], "aabb": None},
+                       result=result)
+
+
+async def geo_buildings(factory: async_sessionmaker[AsyncSession], ctx: TaskContext) -> TaskOutcome:
+    started = time.perf_counter()
+    async with factory() as db:
+        deps = await dependency_results(db, ctx)
+        area = await _world_aoi(db, ctx)
+        terrain, relief_source = await _terrain(db, ctx, area, deps["terrain"])
+        record, buildings = await _acquisition(db, ctx, deps["fetch_buildings"])
+        plans, stats = build.plan_buildings(area, buildings or {}, terrain, _source_ref(record),
+                                            relief_source)
+        operations, ids, reuse = [], [], {"reused": 0, "created": 0}
+        for plan_ in plans:
+            asset_ref = (f"{plan_.entity_id}-{build.short_hash(plan_.params)}"
+                         f"@{build.GENERATOR_VERSION}")
+            descriptor, reused = await _publish(db, ctx, asset_ref, plan_.glb,
+                                                "architecture/real-building",
+                                                ["building", "real-place", "bdtopo"], plan_.params)
+            reuse["reused" if reused else "created"] += 1
+            operations.append({"op": "asset.bind", "asset_ref": asset_ref, "asset": descriptor})
+            operations.append({"op": "entity.upsert", "entity": _entity(
+                plan_.entity_id, asset_ref, plan_.position, plan_.components)})
+            ids.append(plan_.entity_id)
+        await db.commit()
+    result = {"generator": GEN, "stats": stats, "entities": len(ids), "catalogue": reuse,
+              "external_cost": "0", "duration_ms": round((time.perf_counter() - started) * 1000, 1)}
+    if not operations:
+        result["empty"] = True
+        return TaskOutcome(result=result)
+    observed = stats["height"].get("observed", 0)
+    return TaskOutcome(operations=operations,
+                       reason=(f"{len(ids)} bâtiment(s) réel(s) extrudé(s), "
+                               f"{observed} hauteur(s) mesurée(s)"),
+                       impact={"entities": ids, "chunks": [build.CHUNK], "aabb": None},
+                       result=result)
+
+
+async def geo_provenance(factory: async_sessionmaker[AsyncSession],
+                         ctx: TaskContext) -> TaskOutcome:
+    """World-level provenance: AOI, frame, sources with licence and attribution, counts."""
+    async with factory() as db:
+        deps = await dependency_results(db, ctx)
+        world = (await db.execute(select(World).where(
+            World.id == ctx.world_id, World.tenant_id == ctx.tenant_id))).scalar_one()
+        area = dict(world.aoi)
+    terrain = deps["terrain"]
+    area["origin"] = {**area["origin"], "h": terrain.get("h0")}
+    sources, unavailable = [], []
+    latest: dict[str, str | None] = {}  # one attribution line per dataset, latest update
+    for key in ("fetch_relief", "fetch_buildings", "fetch_roads"):
+        result = deps[key]
+        acquisition = result.get("acquisition")
+        if not acquisition:
+            unavailable.append({"layer": result.get("layer"), "source_id": result.get("source_id"),
+                                "fallback": result.get("fallback"),
+                                "reason": result.get("fallback_reason")})
+            continue
+        source = SOURCES[acquisition["source_id"]]
+        updated = acquisition.get("source_updated")
+        if source.source_id == "ign-rgealti":
+            updated = updated or "2024, production arrêtée"
+        sources.append({**source.wire(), "layer": result.get("layer"),
+                        "acquisition_id": acquisition["acquisition_id"],
+                        "sha256": acquisition["sha256"],
+                        "acquired_at": acquisition["acquired_at"],
+                        "source_updated": updated, "feature_count": acquisition["feature_count"]})
+        previous = latest.get(source.source_id)
+        latest[source.source_id] = max(filter(None, (previous, updated)), default=None)
+    attribution = [SOURCES[sid].attribution(updated) for sid, updated in latest.items()]
+    counts: dict[str, int] = {}
+    for key in ("buildings", "roads"):
+        stats = deps[key].get("stats") or {}
+        for bucket in ("height", "width"):
+            for classification, n in (stats.get(bucket) or {}).items():
+                counts[f"{key}.{bucket}.{classification}"] = n
+    provenance = {
+        "mode": "real_address",
+        "generator": GEN,
+        "photorealistic": False,
+        "geographic_fidelity": "measured",
+        "aoi": area,
+        "sources": sources,
+        "unavailable": unavailable,
+        "attribution": attribution,
+        "classification_counts": counts,
+        "categories": ["observed", "derived", "estimated", "fictional", "unknown"],
+        "limits": [
+            "Façades, matériaux et toitures non observés : volumes neutres, toits plats (M6).",
+            "Trottoirs, mobilier et végétation non importés.",
+            "Ponts posés sur le relief ; tunnels exclus.",
+            "Intérieurs fictifs ou absents.",
+        ],
+    }
+    return TaskOutcome(
+        operations=[{"op": "provenance.set", "provenance": provenance}],
+        reason="Provenance et attribution des sources publiées",
+        impact={"entities": [], "chunks": [], "aabb": None},
+        result={"sources": len(sources), "unavailable": unavailable, "attribution": attribution,
+                "external_cost": "0"})
+
+
+async def geo_playable(factory: async_sessionmaker[AsyncSession], ctx: TaskContext) -> TaskOutcome:
+    async with factory() as db:
+        deps = await dependency_results(db, ctx)
+        area = await _world_aoi(db, ctx)
+        terrain, relief_source = await _terrain(db, ctx, area, deps["terrain"])
+        b_record, buildings = await _acquisition(db, ctx, deps["fetch_buildings"])
+        r_record, roads = await _acquisition(db, ctx, deps["fetch_roads"])
+        b_plans, _ = build.plan_buildings(area, buildings or {}, terrain, _source_ref(b_record),
+                                          relief_source)
+        r_plans, _ = build.plan_roads(area, roads or {}, _source_ref(r_record)) if r_record \
+            else ([], {})
+        spawn = build.choose_spawn(area, terrain, b_plans, r_plans)
+        asset_ref = gameplay.ref("spawn-marker")
+        build_fn, category, tags = gameplay.ASSETS[asset_ref]
+        resolved = await catalogue.ensure_generated(
+            db, ctx.tenant_id, asset_ref=asset_ref, build=build_fn, validate=parse_glb,
+            media_type="model/gltf-binary", category=category, tags=list(tags),
+            cache_inputs={"generator": gameplay.GENERATOR_ID,
+                          "generator_version": gameplay.GENERATOR_VERSION,
+                          "asset_ref": asset_ref, "params": {}})
+        await db.commit()
+    entity = _entity("spawn-point", asset_ref, spawn["position"], {
+        "label": "Point d'apparition",
+        "collision": {"shape": "none"},
+        "spawn": {"yaw_deg": spawn["yaw_deg"]},
+        "play": {"hidden": True, "bounds_m": build.play_bounds(area, terrain),
+                 "mode": "explore", "require_interactions": False},
+        "provenance": [build.prov("position", "derived", f"spawn : {spawn['reason']}, hors des "
+                                  "emprises de bâtiments, posé sur le relief")],
+    }, rotation=(0.0, spawn["yaw_deg"], 0.0))
+    return TaskOutcome(
+        operations=[{"op": "asset.bind", "asset_ref": asset_ref,
+                     "asset": catalogue.descriptor(resolved.version)},
+                    {"op": "entity.upsert", "entity": entity}],
+        reason=f"Point d'apparition ({spawn['reason']}) et limites de la zone jouable",
+        playable=True,
+        impact={"entities": ["spawn-point"], "chunks": [build.CHUNK], "aabb": None},
+        result={"spawn": spawn, "external_cost": "0"})
+
+
+HANDLERS = {
+    "geo.fetch": geo_fetch,
+    "geo.terrain": geo_terrain,
+    "geo.roads": geo_roads,
+    "geo.buildings": geo_buildings,
+    "geo.provenance": geo_provenance,
+    "geo.playable": geo_playable,
+}

@@ -2,3 +2,6 @@
 # python -m pip install -r app/domain/worldfactory/agent_requirements.txt
 httpx==0.28.1
 playwright==1.66.0
+# Validation des paramètres Blender (blender/registry.py), mêmes versions que le serveur.
+jsonschema==4.25.1
+referencing==0.37.0

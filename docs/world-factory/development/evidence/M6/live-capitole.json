@@ -1,0 +1,139 @@
+{
+  "place": "Place du Capitole 31000 Toulouse",
+  "candidate_precision": "voie",
+  "aoi": {
+    "crs": "EPSG:2154",
+    "frame": {
+      "x": "E - E0 (est)",
+      "y": "H - H0 (haut)",
+      "z": "-(N - N0) (nord = -Z)"
+    },
+    "origin": {
+      "longitude": 1.443054,
+      "latitude": 43.604354,
+      "e": 574264.526,
+      "n": 6279606.35,
+      "h": null
+    },
+    "radius_m": 50.0,
+    "margin_m": 10.0,
+    "size_m": 120.0,
+    "bbox_projected": [
+      574204.526,
+      6279546.35,
+      574324.526,
+      6279666.35
+    ],
+    "bbox_wgs84": [
+      1.4422966,
+      43.6038036,
+      1.4438114,
+      43.6049044
+    ],
+    "location_source_id": "ign-geocodage"
+  },
+  "elapsed_s": 51.4,
+  "terrain": {
+    "h0_m": 143.11,
+    "relief_m": 2.08,
+    "spacing_m": 2.0,
+    "flat": false,
+    "datum": "NGF-IGN69 (altitude orthométrique)"
+  },
+  "buildings": 20,
+  "roads": 13,
+  "building_height": {
+    "observed": 20
+  },
+  "road_width": {
+    "estimated": 1,
+    "observed": 12
+  },
+  "spawn": {
+    "position_m": [
+      -7.399,
+      0.095,
+      1.019
+    ],
+    "rotation_deg": [
+      0.0,
+      97.8,
+      0.0
+    ],
+    "scale": [
+      1.0,
+      1.0,
+      1.0
+    ]
+  },
+  "attribution": [
+    "IGN — RGE ALTI®, mise à jour : 2024, production arrêtée (Licence Ouverte 2.0)",
+    "IGN — BD TOPO®, mise à jour : 2026-04-03 (Licence Ouverte 2.0)"
+  ],
+  "acquisitions": [
+    {
+      "source_id": "ign-rgealti",
+      "dataset": "ign_rge_alti_wld",
+      "feature_count": 3721,
+      "size_bytes": 25806,
+      "source_updated": null
+    },
+    {
+      "source_id": "ign-bdtopo",
+      "dataset": "BDTOPO_V3:batiment",
+      "feature_count": 22,
+      "size_bytes": 38076,
+      "source_updated": "2019-04-03"
+    },
+    {
+      "source_id": "ign-bdtopo",
+      "dataset": "BDTOPO_V3:troncon_de_route",
+      "feature_count": 13,
+      "size_bytes": 38499,
+      "source_updated": "2026-04-03"
+    }
+  ],
+  "tasks_ms": {
+    "fetch_relief": 27664.4,
+    "fetch_buildings": 272.4,
+    "fetch_roads": 270.9,
+    "terrain": 55.7,
+    "roads": 507.2,
+    "buildings": 466.0,
+    "provenance": null,
+    "playable": null,
+    "validate": 104.6
+  },
+  "gate": [
+    {
+      "name": "spawn_unique",
+      "ok": true,
+      "detail": "1 point(s) d'apparition"
+    },
+    {
+      "name": "collision_declared",
+      "ok": true,
+      "detail": "toutes les entités maillées ont une politique de collision"
+    },
+    {
+      "name": "interactions_valid",
+      "ok": true,
+      "detail": "0 interaction(s) (mode exploration : aucune requise)"
+    },
+    {
+      "name": "spawn_in_bounds",
+      "ok": true,
+      "detail": "spawn (-7.40, 0.10, 1.02)"
+    },
+    {
+      "name": "spawn_grounded",
+      "ok": true,
+      "detail": "sol : terrain à y=0.07"
+    },
+    {
+      "name": "spawn_clear",
+      "ok": true,
+      "detail": "capsule libre"
+    }
+  ]
+}

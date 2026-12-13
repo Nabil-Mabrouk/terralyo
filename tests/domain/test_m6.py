@@ -1,0 +1,653 @@
+"""M6 — address to world (D030: geocoding, AOI, outbound HTTP policy).
+
+No network: the geo HTTP client runs on an httpx.MockTransport whose
+responses copy the format of the IGN Géoplateforme services.
+"""
+
+import json
+
+import httpx
+import pytest
+
+from app.domain.worldfactory.config import get_wf_settings
+from app.domain.worldfactory.geo import aoi, fetch, geocode
+from app.domain.worldfactory.geo.limits import geocode_limiter
+from tests.domain.conftest import make_user
+
+pytestmark = pytest.mark.anyio
+
+# Place du Capitole, Toulouse: BAN gives its own Lambert-93 x/y with the point.
+CAPITOLE = {"lon": 1.443054, "lat": 43.604354, "e": 574264.53, "n": 6279606.35}
+
+
+def ban_feature(label, score, kind, lon, lat, fid="31555_1676"):
+    return {"type": "Feature", "geometry": {"type": "Point", "coordinates": [lon, lat]},
+            "properties": {"label": label, "score": score, "id": fid, "type": kind,
+                           "name": label.split(" 3")[0], "postcode": "31000",
+                           "citycode": "31555", "city": "Toulouse",
+                           "context": "31, Haute-Garonne, Occitanie", "_type": "address"}}
+
+
+class FakeGeo:
+    """Programmable Géoplateforme: a queue of responses per path, and the requests seen."""
+
+    def __init__(self):
+        self.responses: dict[str, list[httpx.Response]] = {}
+        self.requests: list[httpx.Request] = []
+
+    def queue(self, path: str, *responses: httpx.Response) -> None:
+        self.responses.setdefault(path, []).extend(responses)
+
+    def handler(self, request: httpx.Request) -> httpx.Response:
+        self.requests.append(request)
+        queue = self.responses.get(request.url.path) or []
+        if not queue:
+            return httpx.Response(404, json={"error": "not mocked"})
+        return queue.pop(0) if len(queue) > 1 else queue[0]
+
+
+@pytest.fixture
+def geo(monkeypatch):
+    fake = FakeGeo()
+    monkeypatch.setattr(fetch, "transport", httpx.MockTransport(fake.handler))
+    monkeypatch.setattr(fetch, "check_dns", False)
+    monkeypatch.setattr(fetch, "MAX_RETRY_AFTER_S", 0.01)
+    geocode_limiter.reset()
+    yield fake
+    geocode_limiter.reset()
+
+
+def collection(*features):
+    return httpx.Response(200, json={"type": "FeatureCollection", "features": list(features)})
+
+
+# ------------------------------------------------------------------ geocoding
+
+async def test_geocode_returns_candidates_with_source_and_never_chooses(client, geo):
+    _, headers = await make_user("geo@example.com")
+    geo.queue("/geocodage/search", collection(
+        ban_feature("12 Place du Capitole 31000 Toulouse", 0.97, "housenumber",
+                    CAPITOLE["lon"], CAPITOLE["lat"], fid="31555_1676_00012")))
+    response = await client.post("/api/wf/v1/geocode", json={"q": "12 place du capitole"},
+                                 headers=headers)
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["must_choose"] is True
+    assert body["ambiguous"] is False
+    [best] = body["candidates"]
+    assert best["precision"] == "adresse"
+    assert best["covered"] is True
+    assert best["location"] == {"longitude": CAPITOLE["lon"], "latitude": CAPITOLE["lat"],
+                                "source_id": "ign-geocodage"}
+    assert body["source"]["license_ref"] == "etalab-2.0"
+    assert body["attribution"].startswith("IGN")
+    # Search on submit, never autocomplete; query sent once, to the allowlisted host.
+    [request] = geo.requests
+    assert request.url.host == "data.geopf.fr" and request.url.scheme == "https"
+    assert request.url.params["autocomplete"] == "0"
+
+
+async def test_geocode_flags_ambiguity(client, geo):
+    _, headers = await make_user("geo@example.com")
+    geo.queue("/geocodage/search", collection(
+        ban_feature("Rue de la Paix 50100 Cherbourg-en-Cotentin", 0.98, "street", -1.62, 49.64),
+        ban_feature("Rue de la Paix 33200 Bordeaux", 0.979, "street", -0.60, 44.85),
+        ban_feature("Rue de la Paix 44000 Nantes", 0.976, "street", -1.55, 47.21)))
+    body = (await client.post("/api/wf/v1/geocode", json={"q": "rue de la paix"},
+                              headers=headers)).json()
+    assert body["ambiguous"] is True
+    assert "3 candidats proches" in body["ambiguity_reasons"]
+    assert [c["score"] for c in body["candidates"]] == sorted(
+        (c["score"] for c in body["candidates"]), reverse=True)
+    assert all(c["precision"] == "voie" for c in body["candidates"])
+
+
+async def test_geocode_vague_and_outside_coverage(client, geo):
+    _, headers = await make_user("geo@example.com")
+    geo.queue("/geocodage/search", collection(
+        ban_feature("Toulouse", 0.95, "municipality", 1.44, 43.60),
+        ban_feature("Rue Victor Hugo 97110 Pointe-à-Pitre", 0.70, "street", -61.53, 16.24)))
+    body = (await client.post("/api/wf/v1/geocode", json={"q": "toulouse"},
+                              headers=headers)).json()
+    assert body["ambiguous"] is True
+    assert any("vague" in r for r in body["ambiguity_reasons"])
+    assert [c["covered"] for c in body["candidates"]] == [True, False]
+
+
+async def test_geocode_rejects_bad_queries_without_calling(client, geo):
+    _, headers = await make_user("geo@example.com")
+    for payload in ({"q": "ab"}, {"q": "x" * 201}, {"q": 12}, {"q": "rue", "limit": "5"}):
+        response = await client.post("/api/wf/v1/geocode", json=payload, headers=headers)
+        assert response.status_code == 422, payload
+    assert geo.requests == []
+
+
+async def test_geocode_unavailable_is_explicit(client, geo, monkeypatch):
+    _, headers = await make_user("geo@example.com")
+    geo.queue("/geocodage/search", httpx.Response(503), httpx.Response(503), httpx.Response(503))
+    response = await client.post("/api/wf/v1/geocode", json={"q": "place du capitole"},
+                                 headers=headers)
+    assert response.status_code == 503
+    assert response.json()["code"] == "geo_unavailable"
+    assert response.json()["details"]["fallback"] == "point saisi à la main"
+    assert len(geo.requests) == fetch.MAX_RETRIES + 1  # bounded retries
+    # The address never appears in the error.
+    assert "capitole" not in response.text.lower()
+
+    monkeypatch.setenv("WF_GEO_NETWORK", "false")
+    get_wf_settings.cache_clear()
+    try:
+        response = await client.post("/api/wf/v1/geocode", json={"q": "place du capitole"},
+                                     headers=headers)
+        assert response.status_code == 503
+        assert response.json()["details"]["retryable"] is False
+    finally:
+        get_wf_settings.cache_clear()
+    assert len(geo.requests) == fetch.MAX_RETRIES + 1  # no call with the network off
+
+
+async def test_geocode_rate_limited_per_tenant(client, geo):
+    _, headers = await make_user("geo@example.com")
+    geo.queue("/geocodage/search", collection())
+    for _ in range(geocode_limiter.max_calls):
+        assert (await client.post("/api/wf/v1/geocode", json={"q": "nulle part"},
+                                  headers=headers)).status_code == 200
+    response = await client.post("/api/wf/v1/geocode", json={"q": "nulle part"}, headers=headers)
+    assert response.status_code == 429 and response.json()["code"] == "rate_limited"
+
+
+async def test_geocode_requires_auth(client, geo):
+    response = await client.post("/api/wf/v1/geocode", json={"q": "place du capitole"})
+    assert response.status_code == 401
+    assert geo.requests == []
+
+
+# ------------------------------------------------------------ outbound policy
+
+async def test_fetch_retries_429_then_succeeds(geo):
+    geo.queue("/geocodage/search", httpx.Response(429, headers={"retry-after": "0"}),
+              collection())
+    data, _ = await fetch.get_json("ign-geocodage", "/geocodage/search", {"q": "x"})
+    assert data["features"] == []
+    assert len(geo.requests) == 2
+
+
+async def test_fetch_refuses_redirects_oversize_and_unknown_sources(geo):
+    geo.queue("/geocodage/search", httpx.Response(302, headers={"location": "http://10.0.0.1/"}))
+    with pytest.raises(fetch.GeoUnavailable, match="redirection"):
+        await fetch.get_json("ign-geocodage", "/geocodage/search", {})
+    assert len(geo.requests) == 1  # the redirect target is never requested
+
+    geo.queue("/wfs/ows", httpx.Response(200, content=b"x" * 2048))
+    with pytest.raises(fetch.GeoUnavailable, match="trop volumineuse|>"):
+        await fetch.get_bytes("ign-bdtopo", "/wfs/ows", {}, max_bytes=1024)
+
+    with pytest.raises(fetch.GeoRefused):
+        await fetch.get_json("evil-source", "/x", {})
+    for path in ("//evil.example/x", "/a/../b", "relative"):
+        with pytest.raises(fetch.GeoRefused):
+            await fetch.get_json("ign-bdtopo", path, {})
+
+
+async def test_dns_guard_rejects_private_addresses(monkeypatch):
+    for address in ("127.0.0.1", "10.1.2.3", "192.168.0.10", "169.254.169.254", "::1",
+                    "fd00::1", "100.64.0.1"):
+        assert fetch._is_public(address) is False, address
+    assert fetch._is_public("51.15.0.1") is True
+
+    async def fake_getaddrinfo(host, port, **kwargs):
+        return [(None, None, None, None, ("169.254.169.254", 443))]
+
+    import asyncio
+    monkeypatch.setattr(asyncio.get_running_loop(), "getaddrinfo", fake_getaddrinfo)
+    with pytest.raises(fetch.GeoRefused):
+        await fetch._assert_public_host("data.geopf.fr")
+
+
+# ----------------------------------------------------------------------- AOI
+
+def test_projection_matches_the_providers_lambert93():
+    e, n = aoi.to_projected(CAPITOLE["lon"], CAPITOLE["lat"])
+    # BAN publishes x/y rounded to the centimetre.
+    assert abs(e - CAPITOLE["e"]) < 0.02 and abs(n - CAPITOLE["n"]) < 0.02
+    lon, lat = aoi.to_geographic(e, n)
+    assert abs(lon - CAPITOLE["lon"]) < 1e-9 and abs(lat - CAPITOLE["lat"]) < 1e-9
+
+
+def test_aoi_frame_bbox_and_north():
+    area = aoi.compute(CAPITOLE["lon"], CAPITOLE["lat"], 50)
+    assert area["crs"] == "EPSG:2154"
+    assert area["size_m"] == 120.0  # 2 × (50 m + 10 m margin)
+    e0, n0 = area["origin"]["e"], area["origin"]["n"]
+    assert area["bbox_projected"] == [round(e0 - 60, 3), round(n0 - 60, 3),
+                                      round(e0 + 60, 3), round(n0 + 60, 3)]
+    west, south, east, north = area["bbox_wgs84"]
+    assert west < CAPITOLE["lon"] < east and south < CAPITOLE["lat"] < north
+    # A point 30 m north and 20 m east of the origin: x = +20, z = -30 (north is -Z).
+    x, _, z = aoi.to_local(area, e0 + 20, n0 + 30)
+    assert (round(x, 6), round(z, 6)) == (20.0, -30.0)
+    assert aoi.from_local(area, x, z) == (e0 + 20, n0 + 30)
+    # Lon/lat are never swapped: swapping them leaves France entirely.
+    with pytest.raises(aoi.OutsideCoverage):
+        aoi.compute(CAPITOLE["lat"], CAPITOLE["lon"], 50)
+
+
+def test_aoi_bounds_and_coverage():
+    for radius in (5, 101, 500):
+        with pytest.raises(ValueError):
+            aoi.compute(CAPITOLE["lon"], CAPITOLE["lat"], radius)
+    with pytest.raises(aoi.OutsideCoverage):
+        aoi.compute(-61.53, 16.24, 50)  # Guadeloupe: another projection, later
+    corsica = aoi.compute(9.45, 42.70, 30)  # Bastia: Lambert-93 covers Corsica
+    assert corsica["size_m"] == 80.0
+
+
+def test_geocode_query_normalisation():
+    assert geocode.normalize("  12   place\tdu  capitole ") == "12 place du capitole"
+    with pytest.raises(geocode.GeocodeError):
+        geocode.normalize("  a ")
+    assert json.dumps(geocode.PRECISION)  # every BAN type has a human precision note
+
+
+# ===================================================================== D031
+# Synthetic, offline geographic fixture (docs/04-geospatial.md "fixture
+# géographique synthétique hors réseau"): a 4 % slope with a few no-data
+# samples, six buildings covering every height case, roads incl. a tunnel.
+
+import uuid  # noqa: E402
+
+from sqlalchemy import select  # noqa: E402
+
+from app.core.database import SessionLocal  # noqa: E402
+from app.domain.worldfactory import protocol  # noqa: E402
+from app.domain.worldfactory.generators import gameplay  # noqa: E402
+from app.domain.worldfactory.geo import acquire, build  # noqa: E402
+from app.domain.worldfactory.models import GeoAcquisition, Task  # noqa: E402
+from tests.domain.conftest import drain_worker  # noqa: E402
+
+E0, N0 = aoi.to_projected(CAPITOLE["lon"], CAPITOLE["lat"])
+
+
+def ground(e: float, n: float) -> float:
+    return 150.0 + 0.04 * (e - E0) + 0.02 * (n - N0)
+
+
+def rect(e1, n1, e2, n2, holes=()):
+    ring = [[E0 + e1, N0 + n1, 0], [E0 + e2, N0 + n1, 0], [E0 + e2, N0 + n2, 0],
+            [E0 + e1, N0 + n2, 0], [E0 + e1, N0 + n1, 0]]
+    inner = [[[E0 + a, N0 + b, 0], [E0 + a, N0 + d, 0], [E0 + c, N0 + d, 0], [E0 + c, N0 + b, 0],
+              [E0 + a, N0 + b, 0]] for a, b, c, d in holes]
+    return {"type": "MultiPolygon", "coordinates": [[ring, *inner]]}
+
+
+def bati(cleabs, geometry, **props):
+    base = {"cleabs": cleabs, "nature": "Indifférenciée", "usage_1": "Résidentiel",
+            "etat_de_l_objet": "En service", "date_modification": "2025-06-01T10:00:00Z",
+            "construction_legere": False, "hauteur": None, "nombre_d_etages": None,
+            "altitude_minimale_sol": None, "altitude_maximale_toit": None}
+    return {"type": "Feature", "id": cleabs, "geometry": geometry, "properties": {**base, **props}}
+
+
+BUILDINGS = [
+    # Measured height (observed).
+    bati("BATIMENT0000000000000001", rect(20, 15, 32, 25), hauteur=14.4,
+         date_modification="2026-03-02T08:00:00Z"),
+    # Courtyard block, height from roof and ground altitudes (derived).
+    bati("BATIMENT0000000000000002", rect(-40, 10, -20, 30, holes=[(-34, 16, -26, 24)]),
+         altitude_minimale_sol=149.0, altitude_maximale_toit=161.0, usage_1="Commercial et services"),
+    # Floors only (estimated).
+    bati("BATIMENT0000000000000003", rect(-30, -40, -20, -30), nombre_d_etages=2),
+    # Nothing known (estimated default), crossing the AOI edge (clipped).
+    bati("BATIMENT0000000000000004", rect(50, -10, 75, 5)),
+    # Planned, not built: excluded.
+    bati("BATIMENT0000000000000005", rect(5, -30, 12, -22), etat_de_l_objet="En projet",
+         hauteur=9.0),
+    # The address point is inside this one: the spawn must go elsewhere.
+    bati("BATIMENT0000000000000006", rect(-6, 3, 6, 12), hauteur=8.0),
+]
+
+
+def troncon(cleabs, coords, **props):
+    base = {"cleabs": cleabs, "nature": "Route à 1 chaussée", "importance": "4",
+            "fictif": False, "position_par_rapport_au_sol": "0", "largeur_de_chaussee": None,
+            "nom_voie_ban_gauche": "Rue de la Fixture", "acces_pieton": "Libre",
+            "date_modification": "2026-02-02T21:15:55Z"}
+    return {"type": "Feature", "id": cleabs,
+            "geometry": {"type": "LineString",
+                         "coordinates": [[E0 + e, N0 + n, 150.0] for e, n in coords]},
+            "properties": {**base, **props}}
+
+
+ROADS = [
+    troncon("TRONROUT0000000000000001", [(-80, -5), (80, -5)], largeur_de_chaussee=6.0),
+    troncon("TRONROUT0000000000000002", [(10, -60), (10, -5)], nature="Sentier",
+            importance="6", nom_voie_ban_gauche=None),
+    troncon("TRONROUT0000000000000003", [(-60, -50), (60, -50)], position_par_rapport_au_sol="-1",
+            largeur_de_chaussee=7.0),
+    troncon("TRONROUT0000000000000004", [(-60, 40), (60, 40)], fictif=True),
+]
+
+
+class SyntheticIGN:
+    """Answers like the Géoplateforme, computed from the fixture above."""
+
+    def __init__(self):
+        self.requests: list[httpx.Request] = []
+        self.fail: dict[str, int] = {}  # path prefix -> HTTP status to return
+        self.nodata = True
+
+    def handler(self, request: httpx.Request) -> httpx.Response:
+        self.requests.append(request)
+        path = request.url.path
+        for prefix, status in self.fail.items():
+            if path.startswith(prefix):
+                return httpx.Response(status)
+        params = request.url.params
+        if path.startswith("/altimetrie/"):
+            lons = [float(v) for v in params["lon"].split("|")]
+            lats = [float(v) for v in params["lat"].split("|")]
+            out = []
+            for lon, lat in zip(lons, lats):
+                e, n = aoi.to_projected(lon, lat)
+                nodata = self.nodata and e - E0 > 55 and n - N0 > 55
+                out.append(-99999.0 if nodata else round(ground(e, n), 2))
+            return httpx.Response(200, json={"elevations": out})
+        if path == "/wfs/ows":
+            assert params["SRSNAME"] == "EPSG:2154" and params["BBOX"].endswith("EPSG::2154")
+            features = BUILDINGS if params["TYPENAMES"] == "BDTOPO_V3:batiment" else ROADS
+            start, count = int(params["STARTINDEX"]), int(params["COUNT"])
+            page = features[start:start + count]
+            return httpx.Response(200, json={"type": "FeatureCollection", "features": page,
+                                             "numberMatched": len(features),
+                                             "numberReturned": len(page)})
+        return httpx.Response(404)
+
+
+@pytest.fixture
+def ign(monkeypatch):
+    fake = SyntheticIGN()
+    monkeypatch.setattr(fetch, "transport", httpx.MockTransport(fake.handler))
+    monkeypatch.setattr(fetch, "check_dns", False)
+    monkeypatch.setattr(fetch, "_pace", _no_pace)
+    geocode_limiter.reset()
+    return fake
+
+
+async def _no_pace(source_id):
+    return None
+
+
+ADDRESS_BODY = {
+    "mode": "address", "radius_m": 50, "name": "Place du Capitole (fixture)",
+    "location": {"longitude": CAPITOLE["lon"], "latitude": CAPITOLE["lat"],
+                 "source_id": "ign-geocodage"},
+    "budget": {"mode": "LOCAL_ONLY", "currency": "USD", "maximum": "0"},
+}
+
+
+async def create_address_world(client, headers, body=None) -> dict:
+    response = await client.post("/api/wf/v1/worlds", json=body or ADDRESS_BODY,
+                                  headers={**headers, "Idempotency-Key": str(uuid.uuid4())})
+    assert response.status_code == 202, response.text
+    await drain_worker()
+    return response.json()
+
+
+async def run_tasks(run_id: str) -> dict[str, Task]:
+    async with SessionLocal() as db:
+        rows = (await db.execute(select(Task).where(Task.run_id == run_id))).scalars().all()
+        return {t.key: t for t in rows}
+
+
+async def get_snapshot(client, headers, ids) -> dict:
+    url = f"/api/wf/v1/worlds/{ids['world_id']}/branches/{ids['branch_id']}/snapshot"
+    response = await client.get(url, headers=headers)
+    assert response.status_code == 200, response.text
+    return response.json()
+
+
+def by_id(scene: dict) -> dict[str, dict]:
+    return {e["entity_id"]: e for e in scene["entities"]}
+
+
+def provenance_of(entity: dict, field_name: str) -> dict:
+    return next(p for p in entity["components"]["provenance"] if p["field"] == field_name)
+
+
+async def test_address_world_from_offline_fixture(client, ign):
+    _, headers = await make_user("geo@example.com")
+    ids = await create_address_world(client, headers)
+    assert ids["aoi"]["crs"] == "EPSG:2154" and ids["aoi"]["size_m"] == 120.0
+
+    tasks = await run_tasks(ids["run_id"])
+    assert {k: t.status for k, t in tasks.items()} == {k: "succeeded" for k in tasks}, \
+        {k: (t.status, t.error) for k, t in tasks.items()}
+    scene = await get_snapshot(client, headers, ids)
+    assert scene["playable"] is True and scene["stable_revision_id"] == scene["revision_id"]
+    entities = by_id(scene)
+
+    # Every provenance record follows the contract.
+    for entity in entities.values():
+        for record in entity["components"].get("provenance", []):
+            protocol.validate("provenance", record)
+
+    # Terrain: real slope, h0 at the chosen point, filled no-data marked derived.
+    terrain = entities["terrain"]
+    assert abs(terrain["components"]["terrain"]["h0_m"] - 150.0) < 0.05
+    relief = provenance_of(terrain, "elevation")
+    assert relief["classification"] == "derived" and "complétés" in relief["method"]
+    assert relief["source_id"] == "ign-rgealti" and relief["license_ref"] == "etalab-2.0"
+
+    # Buildings: one entity per kept feature, ids from the source, CRS and frame exact.
+    buildings = {eid: e for eid, e in entities.items() if eid.startswith("bati-")}
+    assert sorted(e["components"]["geo"]["source_feature_id"] for e in buildings.values()) == [
+        f"BATIMENT000000000000000{i}" for i in (1, 2, 3, 4, 6)]  # 5 is "En projet"
+    first = buildings["bati-000000000001"]
+    x, y, z = first["transform"]["position_m"]
+    assert (round(x, 2), round(z, 2)) == (26.0, -20.0)  # centre E0+26, N0+20; north is -Z
+    # Base = lowest ground under the footprint: (20, 15) on a +4 % E / +2 % N slope.
+    assert abs(y - (ground(E0 + 20, N0 + 15) - 150.0)) < 0.02
+    assert provenance_of(first, "height_m")["classification"] == "observed"
+    assert provenance_of(first, "footprint")["source_feature_id"] == "BATIMENT0000000000000001"
+    assert provenance_of(first, "base_altitude_m")["classification"] == "derived"
+    assert provenance_of(first, "facade")["classification"] == "fictional"
+    assert provenance_of(buildings["bati-000000000002"], "height_m")["classification"] == "derived"
+    assert provenance_of(buildings["bati-000000000003"], "height_m")["classification"] == "estimated"
+    edge = buildings["bati-000000000004"]
+    assert edge["components"]["geo"]["clipped"] is True
+    assert provenance_of(edge, "height_m")["method"].startswith("hauteur inconnue")
+    # The courtyard keeps its hole: footprint area 400 − 64 m².
+    assert buildings["bati-000000000002"]["components"]["dimensions_footprint_m2"] == 336.0
+
+    # Roads: tunnel and fictitious section excluded, widths observed or estimated.
+    roads = {eid: e for eid, e in entities.items() if eid.startswith("voie-")}
+    assert sorted(roads) == ["voie-000000000001", "voie-000000000002"]
+    assert provenance_of(roads["voie-000000000001"], "width_m")["classification"] == "observed"
+    assert provenance_of(roads["voie-000000000002"], "width_m")["classification"] == "estimated"
+
+    # Spawn: on the street, outside every footprint, grounded on the slope.
+    spawn = entities["spawn-point"]
+    sx, sy, sz = spawn["transform"]["position_m"]
+    assert abs(sz - 5.0) <= 3.0  # the street runs along N0 − 5 (z = +5)
+    assert abs(sy - (ground(E0 + sx, N0 - sz) - 150.0)) < 0.05
+    assert spawn["components"]["play"]["require_interactions"] is False
+
+    # World provenance: sources, licence, attribution with update dates, AOI with h0.
+    world = scene["provenance"]
+    assert world["mode"] == "real_address" and world["aoi"]["origin"]["h"] == terrain[
+        "components"]["terrain"]["h0_m"]
+    assert sorted(s["layer"] for s in world["sources"]) == ["buildings", "relief", "roads"]
+    assert all(s["license_ref"] == "etalab-2.0" for s in world["sources"])
+    # One line per dataset, with its latest update (roads 2026-02-02 < buildings 2026-03-02).
+    assert world["attribution"] == [
+        "IGN — RGE ALTI®, mise à jour : 2024, production arrêtée (Licence Ouverte 2.0)",
+        "IGN — BD TOPO®, mise à jour : 2026-03-02 (Licence Ouverte 2.0)",
+    ]
+    assert world["classification_counts"]["buildings.height.observed"] == 2
+
+    # The play gate judged the real surfaces, not the terrain's bounding box.
+    report = tasks["validate"].result
+    assert "terrain" in report["spawn"]["exact_surfaces"]
+    assert all(c["ok"] for c in report["checks"])
+
+    # Raw data is cached and readable through the world (ACL).
+    async with SessionLocal() as db:
+        records = (await db.execute(select(GeoAcquisition))).scalars().all()
+    assert len(records) == 3
+    raw = await client.get(f"/api/wf/v1/blobs/{records[0].sha256}", headers=headers)
+    assert raw.status_code == 200
+
+
+async def test_same_place_twice_downloads_once(client, ign):
+    _, headers = await make_user("geo@example.com")
+    await create_address_world(client, headers)
+    first = len(ign.requests)
+    assert first > 3  # relief chunks + two WFS layers
+    ids = await create_address_world(client, headers, {**ADDRESS_BODY, "name": "Bis"})
+    assert len(ign.requests) == first  # every acquisition reused from the cache
+    tasks = await run_tasks(ids["run_id"])
+    assert all(tasks[k].result["reused"] for k in ("fetch_relief", "fetch_buildings",
+                                                   "fetch_roads"))
+    assert all(t.status == "succeeded" for t in tasks.values())
+
+
+async def test_relief_unavailable_falls_back_to_flat_and_says_so(client, ign):
+    _, headers = await make_user("geo@example.com")
+    ign.fail["/altimetrie/"] = 400  # not retryable
+    ids = await create_address_world(client, headers)
+    tasks = await run_tasks(ids["run_id"])
+    assert all(t.status == "succeeded" for t in tasks.values()), \
+        {k: (t.status, t.error) for k, t in tasks.items()}
+    scene = await get_snapshot(client, headers, ids)
+    terrain = by_id(scene)["terrain"]
+    assert terrain["components"]["terrain"]["flat"] is True
+    assert provenance_of(terrain, "elevation")["classification"] == "estimated"
+    # Flat at the median ground altitude given by BD TOPO (only building 2 has one).
+    assert terrain["components"]["terrain"]["h0_m"] == 149.0
+    assert scene["provenance"]["unavailable"][0]["layer"] == "relief"
+    assert all(provenance_of(e, "base_altitude_m")["classification"] == "estimated"
+               for eid, e in by_id(scene).items() if eid.startswith("bati-"))
+
+
+async def test_buildings_unavailable_fails_explicitly(client, ign):
+    _, headers = await make_user("geo@example.com")
+    ign.fail["/wfs/"] = 400
+    ids = await create_address_world(client, headers)
+    tasks = await run_tasks(ids["run_id"])
+    assert tasks["fetch_buildings"].status == "failed"
+    assert "geo_unavailable" in tasks["fetch_buildings"].error
+    assert tasks["buildings"].status == "skipped" and tasks["validate"].status == "skipped"
+    # Never a silent switch to invented data: no building, no stable world.
+    scene = await get_snapshot(client, headers, ids)
+    assert not any(e["entity_id"].startswith("bati-") for e in scene["entities"])
+    assert scene["stable_revision_id"] is None
+
+
+async def test_address_world_creation_is_validated(client, ign, monkeypatch):
+    _, headers = await make_user("geo@example.com")
+
+    async def post(body):
+        return await client.post("/api/wf/v1/worlds", json=body,
+                                 headers={**headers, "Idempotency-Key": str(uuid.uuid4())})
+
+    outside = {**ADDRESS_BODY, "location": {"longitude": -61.53, "latitude": 16.24,
+                                            "source_id": "ign-geocodage"}}
+    assert (await post(outside)).json()["code"] == "outside_coverage"
+    swapped = {**ADDRESS_BODY, "location": {"longitude": CAPITOLE["lat"],
+                                            "latitude": CAPITOLE["lon"],
+                                            "source_id": "ign-geocodage"}}
+    assert (await post(swapped)).json()["code"] == "outside_coverage"
+    unknown = {**ADDRESS_BODY, "location": {**ADDRESS_BODY["location"], "source_id": "google"}}
+    assert (await post(unknown)).json()["code"] == "unknown_location_source"
+    assert (await post({**ADDRESS_BODY, "radius_m": 150})).status_code == 422
+    assert (await post({k: v for k, v in ADDRESS_BODY.items() if k != "location"})
+            ).status_code == 422
+    monkeypatch.setenv("WF_GEO_NETWORK", "false")
+    get_wf_settings.cache_clear()
+    try:
+        assert (await post(ADDRESS_BODY)).status_code == 503
+    finally:
+        get_wf_settings.cache_clear()
+    assert ign.requests == []  # nothing was fetched for refused requests
+
+
+async def test_blender_enrichment_is_refused_on_a_real_place(client, ign):
+    _, headers = await make_user("geo@example.com")
+    ids = await create_address_world(client, headers)
+    url = f"/api/wf/v1/worlds/{ids['world_id']}/branches/{ids['branch_id']}/enrich"
+    response = await client.post(url, headers={**headers, "Idempotency-Key": str(uuid.uuid4())})
+    assert response.status_code == 422, response.text
+    assert response.json()["code"] == "not_available_for_real_place"
+
+
+async def test_other_tenant_cannot_read_the_place(client, ign):
+    _, headers = await make_user("geo@example.com")
+    ids = await create_address_world(client, headers)
+    _, other = await make_user("other@example.com")
+    assert (await client.get(f"/api/wf/v1/worlds/{ids['world_id']}", headers=other)
+            ).status_code == 404
+    async with SessionLocal() as db:
+        sha = (await db.execute(select(GeoAcquisition.sha256).limit(1))).scalar_one()
+    assert (await client.get(f"/api/wf/v1/blobs/{sha}", headers=other)).status_code == 404
+
+
+# ------------------------------------------------------------- pure geometry
+
+def test_building_mesh_is_closed_outward_and_keeps_holes():
+    hole = Polygon_([(-3, -3), (3, -3), (3, 3), (-3, 3)])
+    outer = Polygon_([(-8, -8), (8, -8), (8, 8), (-8, 8)], [list(hole.exterior.coords)])
+    plan_ = build.BuildingPlan("bati-x", "X", (0, 0, 0), [outer], 10.0, False, False, {})
+    triangles = read_triangles_(plan_.glb())
+    roof = [t for t in triangles if all(abs(p[1] - 10.0) < 1e-6 for p in t)]
+    assert round(sum(_area_xz(t) for t in roof), 3) == 256 - 36
+    # A ray inside the courtyard finds no roof; on the block it finds the roof.
+    assert height_at_(triangles, 0.0, 0.0) is None
+    assert height_at_(triangles, 5.5, 0.0) == pytest.approx(10.0)
+
+
+def test_terrain_mesh_matches_the_height_function():
+    area = aoi.compute(CAPITOLE["lon"], CAPITOLE["lat"], 50)
+    descriptor = acquire.relief_descriptor(area)
+    grid = descriptor["grid"]
+    assert grid["cols"] == grid["rows"] == 61 and grid["spacing_m"] == 2.0
+    points = acquire.grid_points(grid)
+    relief = {"grid": grid, "elevations": [ground(e, n) for e, n in points]}
+    terrain = build.make_terrain(area, relief)
+    triangles = read_triangles_(build.terrain_glb(terrain))
+    for x, z in ((0.0, 0.0), (13.3, -27.1), (-49.9, 41.2)):
+        expected = ground(area["origin"]["e"] + x, area["origin"]["n"] - z) - terrain.h0
+        assert terrain.height_local(x, z) == pytest.approx(expected, abs=1e-6)
+        assert height_at_(triangles, x, z) == pytest.approx(expected, abs=1e-3)
+
+
+def test_spawn_gate_uses_real_surfaces_on_a_slope():
+    """On a 30 m relief the terrain's bounding box covers the spawn: the old
+    box test would refuse it; the exact surface accepts it."""
+    flat = {"entity_id": "terrain", "parent_id": None, "asset_ref": "t@1.0.0",
+            "transform": {"position_m": [0, 0, 0], "rotation_deg": [0, 0, 0], "scale": [1, 1, 1]},
+            "overrides": {}, "components": {"collision": {"shape": "mesh"}},
+            "initial_state": {}, "chunk_id": "aoi"}
+    spawn = {**flat, "entity_id": "spawn-point", "asset_ref": "s@1.0.0",
+             "transform": {**flat["transform"], "position_m": [0, 2.02, 0]},
+             "components": {"collision": {"shape": "none"}, "spawn": {"yaw_deg": 0},
+                            "play": {"require_interactions": False,
+                                     "bounds_m": {"min": [-60, -50, -60], "max": [60, 90, 60]}}}}
+    scene = {"entities": [flat, spawn], "assets": {
+        "t@1.0.0": {"media_type": "model/gltf-binary"}, "s@1.0.0": {"media_type": "model/gltf-binary"}}}
+    bounds = {"t@1.0.0": [[-60, -15, -60], [60, 15, 60]]}
+    boxed = gameplay.validate_scene(scene, bounds)
+    assert not boxed["ok"]
+    samples = [2.0 + 0.04 * (x) for x, _ in gameplay.capsule_samples(0, 0)]
+    exact = gameplay.validate_scene(scene, bounds, {"terrain": samples})
+    assert exact["ok"], exact["checks"]
+
+
+from shapely.geometry import Polygon as Polygon_  # noqa: E402
+
+from app.domain.worldfactory.generators.glb import height_at as height_at_  # noqa: E402
+from app.domain.worldfactory.generators.glb import read_triangles as read_triangles_  # noqa: E402
+
+
+def _area_xz(t):
+    (ax, _, az), (bx, _, bz), (cx, _, cz) = t
+    return abs((bx - ax) * (cz - az) - (cx - ax) * (bz - az)) / 2

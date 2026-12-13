@@ -116,9 +116,41 @@ class World(Base):
     brief = Column(JSONType, nullable=False, default=dict)
     seed = Column(Integer, nullable=False, default=0)
     schema_version = Column(Integer, nullable=False, default=1)
+    # M6: area of interest of a real place (geo/aoi.py), None for fictional worlds.
+    aoi = Column(JSONType, nullable=True)
     created_by = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
     created_at = _created_col()
     soft_deleted_at = Column(DateTime(timezone=True), nullable=True)
+
+
+class GeoAcquisition(Base):
+    """Raw source data downloaded for an AOI (M6), immutable, cached per tenant.
+
+    The bytes live in the CAS (`sha256`); the cache key covers source, dataset,
+    request (layer, bbox, CRS, format, parameters) and the acquisition code
+    version, so an identical request is never downloaded twice.
+    """
+
+    __tablename__ = "wf_geo_acquisitions"
+    __table_args__ = (UniqueConstraint("tenant_id", "cache_key", name="uq_wf_geo_acquisition"),)
+
+    id = _id_col()
+    tenant_id = Column(
+        String(36), ForeignKey("wf_tenants.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    world_id = Column(String(36), ForeignKey("wf_worlds.id", ondelete="SET NULL"), nullable=True)
+    source_id = Column(String(40), nullable=False)
+    dataset = Column(String(120), nullable=False)
+    request = Column(JSONType, nullable=False)
+    cache_key = Column(String(64), nullable=False)
+    sha256 = Column(String(64), ForeignKey("wf_blobs.sha256"), nullable=False)
+    media_type = Column(String(100), nullable=False)
+    size_bytes = Column(Integer, nullable=False)
+    feature_count = Column(Integer, nullable=False, default=0)
+    # Latest update date of the reused information, when the source gives one.
+    source_updated = Column(String(40), nullable=True)
+    status = Column(String(16), nullable=False, default="complete")  # complete | partial
+    acquired_at = _created_col()
 
 
 class Branch(Base):

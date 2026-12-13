@@ -10,6 +10,7 @@ import { LiveWorld } from "../runtime/liveWorld";
 import { SceneRuntime } from "../runtime/sceneRuntime";
 import PlayView from "./PlayView";
 import { EnrichPanel } from "./EnrichPanel";
+import { ProvenanceList, RealPlacePanel, type ProvenanceRecord } from "./RealPlace";
 import { RunPanel } from "./RunPanel";
 import "./studio.css";
 
@@ -347,6 +348,7 @@ function Studio({ world, branchId }: { world: WorldSummary; branchId: string }) 
             ? "Fixture procédurale fictive — ni photoréaliste, ni géographique."
             : ""}
         </p>
+        {String(provenance.mode ?? "") === "real_address" && <RealPlacePanel provenance={provenance} />}
         <ul className="wf-tree">
           {roots.map((e) => (
             <li key={e.entity_id}>
@@ -411,8 +413,10 @@ function Studio({ world, branchId }: { world: WorldSummary; branchId: string }) 
       <aside className="wf-right" aria-label="Activité">
         <RunPanel run={run} costs={costs} summary={runSummary} lastSignalAt={lastSignalAt}
           fetchedAt={fetchedAt} now={now} onCommand={(name) => void command(name)} />
-        <EnrichPanel worldId={world.world_id} branchId={branchId} run={run} stableId={stableId}
-          busy={busy} onRun={setRunId} onNotice={setNotice} />
+        {world.input_mode !== "address" && (
+          <EnrichPanel worldId={world.world_id} branchId={branchId} run={run} stableId={stableId}
+            busy={busy} onRun={setRunId} onNotice={setNotice} />
+        )}
         {lastEditPayload && state.mode === "live" && (
           <section className="wf-impact" data-testid="wf-impact">
             <h2>{lastEditPayload.impact?.rollback_to ? "Dernier retour arrière" : "Dernière retouche"}</h2>
@@ -526,6 +530,10 @@ function Studio({ world, branchId }: { world: WorldSummary; branchId: string }) 
 function EntityDetails({ entity }: { entity: SceneEntity }) {
   const components = entity.components as {
     dimensions_m?: number[]; audio?: { label?: string; gain?: number };
+    label?: string; provenance?: ProvenanceRecord[];
+    geo?: { source_feature_id?: string; usage?: string; floors?: number | null; clipped?: boolean };
+    road?: { width_m?: number; nature?: string; name?: string | null };
+    terrain?: { h0_m?: number; relief_m?: number; spacing_m?: number; flat?: boolean };
   };
   const material = entity.overrides?.material as { base_color?: number[]; roughness?: number } | undefined;
   const swatch = material?.base_color
@@ -539,6 +547,21 @@ function EntityDetails({ entity }: { entity: SceneEntity }) {
       )}
       {components.audio && (
         <><dt>Son</dt><dd>{components.audio.label ?? "ambiance"} · gain {components.audio.gain}</dd></>
+      )}
+      {components.label && (components.geo || components.road || components.terrain) && (
+        <><dt>Objet</dt><dd>{components.label}</dd></>
+      )}
+      {components.geo?.floors != null && (<><dt>Étages</dt><dd>{components.geo.floors}</dd></>)}
+      {components.geo?.clipped && (<><dt>Emprise</dt><dd>découpée au bord de la zone</dd></>)}
+      {components.road?.width_m != null && (<><dt>Largeur (m)</dt><dd>{components.road.width_m}</dd></>)}
+      {components.terrain && (
+        <><dt>Relief</dt><dd>
+          {components.terrain.flat ? "plat (relief indisponible)"
+            : `${components.terrain.relief_m} m de dénivelé, pas de ${components.terrain.spacing_m?.toFixed(2)} m`}
+        </dd></>
+      )}
+      {components.provenance && components.provenance.length > 0 && (
+        <><dt>Provenance</dt><dd><ProvenanceList records={components.provenance} /></dd></>
       )}
     </>
   );

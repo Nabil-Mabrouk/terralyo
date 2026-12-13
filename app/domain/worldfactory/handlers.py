@@ -12,6 +12,7 @@ from app.domain.worldfactory import catalogue, diagnostics, enrich, jobs, play, 
 from app.domain.worldfactory.edits import edit_apply
 from app.domain.worldfactory.generators import greybox
 from app.domain.worldfactory.generators.glb import parse_glb
+from app.domain.worldfactory.geo import handlers as geo_handlers
 from app.domain.worldfactory.runs import Handler, TaskContext, TaskOutcome
 
 
@@ -61,3 +62,4 @@ HANDLERS.update(play.HANDLERS)
 HANDLERS.update(jobs.HANDLERS)
 HANDLERS.update(enrich.HANDLERS)
 HANDLERS.update(qa.HANDLERS)
+HANDLERS.update(geo_handlers.HANDLERS)

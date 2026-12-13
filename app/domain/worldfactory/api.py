@@ -31,6 +31,8 @@ from app.domain.worldfactory import (
     worlds,
 )
 from app.domain.worldfactory.blobs import read_authorized_blob
+from app.domain.worldfactory.geo import aoi, fetch, geocode
+from app.domain.worldfactory.geo.limits import geocode_limiter as geo_limiter
 from app.domain.worldfactory.config import get_wf_settings
 from app.domain.worldfactory.errors import WFError, WFRoute, not_found
 from app.domain.worldfactory.idempotency import idempotent
@@ -59,6 +61,38 @@ async def health(db: AsyncSession = Depends(get_db)) -> dict:
 @router.get("/me")
 async def me(ctx: WFContext = Depends(get_wf_context)) -> dict:
     return {"tenant_id": ctx.tenant_id, "role": ctx.role, "can_write": ctx.can_write}
+
+
+# --------------------------------------------------------------------- geocode
+
+@router.post("/geocode")
+async def geocode_address(body: dict[str, Any] = Body(...),
+                          ctx: WFContext = Depends(get_wf_context)) -> dict:
+    """Address -> candidates (IGN Géoplateforme). Never chooses the point.
+
+    Not idempotent-cached on purpose: the address is not stored, only sent to
+    the geocoder. Bounded per tenant (the provider allows 50 req/s per IP for
+    the whole fleet server).
+    """
+    require_write(ctx)
+    query = body.get("q")
+    limit = body.get("limit", 5)
+    if not isinstance(query, str) or not isinstance(limit, int) or isinstance(limit, bool):
+        raise WFError(422, "validation_error", "q (texte) et limit (entier) attendus")
+    geo_limiter.check(ctx.tenant_id)
+    try:
+        result = await geocode.search(query, limit)
+    except geocode.GeocodeError as exc:
+        raise WFError(422, "invalid_query", str(exc)) from exc
+    except fetch.GeoUnavailable as exc:
+        raise WFError(503, "geo_unavailable", "le service de géocodage ne répond pas",
+                      {"source_id": exc.source_id, "reason": exc.reason,
+                       "retryable": exc.retryable, "fallback": "point saisi à la main"}) from exc
+    west, south, east, north = aoi.coverage()
+    for item in result["candidates"]:
+        loc = item["location"]
+        item["covered"] = (west <= loc["longitude"] <= east and south <= loc["latitude"] <= north)
+    return result
 
 
 # ---------------------------------------------------------------------- worlds

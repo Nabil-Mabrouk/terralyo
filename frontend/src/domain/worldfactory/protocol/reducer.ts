@@ -58,6 +58,10 @@ export function applyOperations(state: Snapshot, operations: Operation[]): Snaps
       case "environment.set":
         result.environment = clone(op.environment);
         break;
+      case "provenance.set":
+        // World-level provenance (sources, attribution, AOI): replaced as a whole.
+        result.provenance = clone(op.provenance);
+        break;
       default:
         throw new ResyncRequired(`unknown operation ${(op as { op: string }).op}`);
     }

@@ -36,6 +36,19 @@ describe("client reducer", () => {
     expect(() => applyEvent(run.root, stale)).toThrow(/stale base/);
   });
 
+  it("replaces the world provenance on provenance.set (M6), like the Python reducer", () => {
+    const commit = run.events.find((e) => e.type === "revision.committed")!;
+    const provenance = { mode: "real_address", attribution: ["IGN — BD TOPO®, mise à jour : 2026-03-02"] };
+    const event = { ...commit, sequence: run.root.event_watermark + 1,
+      payload: { ...commit.payload, base_revision: run.root.revision_id,
+        operations: [{ op: "provenance.set", provenance }] } } as WorldEvent;
+    const after = applyEvent(run.root, event);
+    expect(after.provenance).toEqual(provenance);
+    expect(after.entities).toEqual(run.root.entities);
+    provenance.attribution.push("mutated");
+    expect((after.provenance as { attribution: string[] }).attribution).toHaveLength(1);
+  });
+
   it("keeps the identities of untouched entities on a local change", () => {
     const commits = run.events.filter((e) => e.type === "revision.committed");
     const lastSeq = commits.at(-1)!.sequence;

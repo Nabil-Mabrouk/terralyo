@@ -3,6 +3,7 @@ import { Link, useNavigate } from "react-router-dom";
 import SEO from "../../../components/seo/SEO";
 import { useAuth } from "../../../context/AuthContext";
 import { WFApiError, wfApi, type CatalogueItem, type WorldSummary } from "../api/client";
+import { AddressCreate } from "./RealPlace";
 import "./studio.css";
 
 export default function WorldsPage() {
@@ -12,6 +13,7 @@ export default function WorldsPage() {
   const [assets, setAssets] = useState<CatalogueItem[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [prompt, setPrompt] = useState("");
+  const [mode, setMode] = useState<"prompt" | "address">("prompt");
   const [busy, setBusy] = useState(false);
   // One idempotency key per intent: a double click or a retry never creates two worlds.
   const intentKey = useRef(crypto.randomUUID());
@@ -57,7 +59,14 @@ export default function WorldsPage() {
     <div className="wf-page">
       <SEO title="Studio" noindex />
       <h1>Studio terralyo</h1>
-      <form className="wf-create" onSubmit={submit}>
+      <div className="wf-mode" role="tablist" aria-label="Type de monde">
+        <button role="tab" aria-selected={mode === "prompt"} className={mode === "prompt" ? "wf-sel" : ""}
+          onClick={() => setMode("prompt")}>Monde imaginaire</button>
+        <button role="tab" aria-selected={mode === "address"} className={mode === "address" ? "wf-sel" : ""}
+          onClick={() => setMode("address")}>Lieu réel (adresse)</button>
+      </div>
+      {mode === "address" && <AddressCreate onCreated={(id) => navigate(`/studio/${id}`)} />}
+      {mode === "prompt" && <form className="wf-create" onSubmit={submit}>
         <label htmlFor="wf-prompt">Décris un monde</label>
         <textarea
           id="wf-prompt"
@@ -71,13 +80,13 @@ export default function WorldsPage() {
           <span className="wf-muted">
             Budget IA : 0 USD — modèles locaux uniquement. Le monde est un bloc procédural (terrain,
             rue, 5 bâtiments) qui réemploie la bibliothèque ; le prompt n'est pas encore interprété
-            (jalon M7) et le mode adresse arrive au jalon M6.
+            (jalon M7).
           </span>
           <button className="wf-button" type="submit" disabled={busy || !prompt.trim()}>
             {busy ? "Création…" : "Créer"}
           </button>
         </div>
-      </form>
+      </form>}
       {error && <p className="wf-error" role="alert">{error}</p>}
       <h2>Mes mondes</h2>
       {worlds === null && !error && <p className="wf-muted">Chargement…</p>}
@@ -88,7 +97,8 @@ export default function WorldsPage() {
             <Link to={`/studio/${w.world_id}`}>
               <strong>{w.name}</strong>
               <span className="wf-muted">
-                {w.created_at ? new Date(w.created_at).toLocaleString() : ""} · graine {w.seed}
+                {w.created_at ? new Date(w.created_at).toLocaleString() : ""}
+                {w.input_mode === "address" ? " · lieu réel" : ` · graine ${w.seed}`}
                 {w.input_mode === "fork" ? " · copie" : ""}
                 {w.branch?.active_run_id ? " · construction en cours" : ""}
               </span>

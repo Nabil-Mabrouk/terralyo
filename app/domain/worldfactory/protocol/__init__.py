@@ -95,6 +95,9 @@ def apply_operations(state: dict, operations: list[dict]) -> dict:
             result["assets"][key] = deepcopy(value)
         elif kind == "environment.set":
             result["environment"] = deepcopy(op["environment"])
+        elif kind == "provenance.set":
+            # World-level provenance (sources, attribution, AOI): replaced as a whole.
+            result["provenance"] = deepcopy(op["provenance"])
         else:
             raise ResyncRequired(f"unknown operation {kind}")
     result["entities"] = sorted(by_id.values(), key=lambda e: e["entity_id"])

@@ -40,6 +40,8 @@ export interface WorldSummary {
   prompt: string | null;
   brief: Record<string, unknown>;
   seed: number;
+  // Real place (M6): area of interest in Lambert-93, null for fictional worlds.
+  aoi?: { crs: string; radius_m: number; size_m: number; origin: Record<string, number | null> } | null;
   created_at: string | null;
   branch: {
     branch_id: string;
@@ -57,6 +59,35 @@ export interface CreatedWorld {
   branch_id: string;
   run_id: string;
   urls: { snapshot: string; events: string; run: string };
+}
+
+export interface GeoLocation {
+  longitude: number;
+  latitude: number;
+  source_id: string;
+}
+
+export interface GeoCandidate {
+  label: string;
+  score: number;
+  type: string;
+  precision: string;
+  precision_note: string;
+  city: string | null;
+  postcode: string | null;
+  context: string | null;
+  location: GeoLocation;
+  source_feature_id: string | null;
+  covered: boolean;
+}
+
+export interface GeocodeResult {
+  candidates: GeoCandidate[];
+  ambiguous: boolean;
+  ambiguity_reasons: string[];
+  must_choose: boolean;
+  source: { source_id: string; name: string; licensor: string; license_ref: string; license_url: string };
+  attribution: string;
 }
 
 export interface RevisionSummary {
@@ -286,6 +317,20 @@ export const wfApi = {
           ...(seed === undefined ? {} : { seed }),
         }),
       }),
+    ),
+  // Address search on submit only (never per keystroke): the provider forbids autocomplete abuse.
+  geocode: async (q: string, limit = 5) =>
+    json<GeocodeResult>(
+      await apiFetch(`${WF}/geocode`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ q, limit }),
+      }),
+    ),
+  createAddressWorld: async (location: GeoLocation, radiusM: number, name: string, idempotencyKey: string) =>
+    json<CreatedWorld>(
+      await postJson(`${WF}/worlds`, { mode: "address", location, radius_m: radiusM, name, budget: LOCAL_BUDGET },
+        idempotencyKey),
     ),
   snapshot: async (worldId: string, branchId: string, revisionId?: string) =>
     json<Snapshot>(
