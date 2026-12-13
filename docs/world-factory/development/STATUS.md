@@ -14,7 +14,7 @@
 - Navbar : lien « Studio » affiché seulement si `GET /api/wf/v1/me` répond 200 (suit `WF_MIN_ROLE`).
   - Vérifié en local avec un compte admin (Studio, Admin, Déconnexion, puis clic vers `/studio`) et par 2 tests.
   - En production : déployé, mais non testé connecté, faute d'identifiants admin.
-- Prochain jalon : M6 (D030–D033, ingestion GIS et adresse réelle), voir `BACKLOG.md`.
+- Prochain jalon : M6 (D030–D032 : géocodage, ingestion GIS, adresse réelle), voir `BACKLOG.md`.
 
 ### 2026-12-13 — Claude Code (Opus 5.5) — D026–D029 (M5) — statut : gate M5 vérifiée en local ; AT-13 partiel (1 % bas non atteint sur GPU intégré)
 **Livré** (décisions : [ADR-terralyo-0005](ADR-terralyo-0005-m5-blender-agent-visual-qa.md), migration `0005_wf`)
