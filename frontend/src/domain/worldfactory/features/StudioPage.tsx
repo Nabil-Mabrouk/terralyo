@@ -9,6 +9,7 @@ import type { RevisionCommittedPayload, SceneEntity, WorldEvent } from "../proto
 import { LiveWorld } from "../runtime/liveWorld";
 import { SceneRuntime } from "../runtime/sceneRuntime";
 import PlayView from "./PlayView";
+import { EnrichPanel } from "./EnrichPanel";
 import { RunPanel } from "./RunPanel";
 import "./studio.css";
 
@@ -410,6 +411,8 @@ function Studio({ world, branchId }: { world: WorldSummary; branchId: string }) 
       <aside className="wf-right" aria-label="Activité">
         <RunPanel run={run} costs={costs} summary={runSummary} lastSignalAt={lastSignalAt}
           fetchedAt={fetchedAt} now={now} onCommand={(name) => void command(name)} />
+        <EnrichPanel worldId={world.world_id} branchId={branchId} run={run} stableId={stableId}
+          busy={busy} onRun={setRunId} onNotice={setNotice} />
         {lastEditPayload && state.mode === "live" && (
           <section className="wf-impact" data-testid="wf-impact">
             <h2>{lastEditPayload.impact?.rollback_to ? "Dernier retour arrière" : "Dernière retouche"}</h2>

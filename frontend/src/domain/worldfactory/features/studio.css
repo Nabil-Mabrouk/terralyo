@@ -195,3 +195,14 @@
 .wf-play-controls td, .wf-play-controls th { padding: 0.2rem 0.3rem; text-align: left; }
 .wf-play-controls input[type="range"] { width: 100%; }
 @media (prefers-reduced-motion: reduce) { .wf-play * { transition: none !important; } }
+
+/* M5 — visual QA panel */
+.wf-qa-iterations { margin: 0 0 8px; padding-left: 18px; font-size: 13px; }
+.wf-qa-iterations li { margin-bottom: 4px; }
+.wf-qa-tabs { display: flex; flex-wrap: wrap; gap: 4px; margin: 6px 0; }
+.wf-qa-tabs button[aria-selected="true"] { border-color: var(--wf-accent, #e3a946); }
+.wf-qa-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.wf-qa-pair figure { margin: 0; }
+.wf-qa-pair figcaption { font-size: 11px; opacity: 0.75; margin-top: 2px; }
+.wf-qa-shot { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 4px; background: #1b1f24; }
+div.wf-qa-shot { display: grid; place-items: center; }

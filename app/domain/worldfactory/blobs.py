@@ -30,6 +30,8 @@ ALLOWED_MEDIA_TYPES = {
     "audio/wav",
     "audio/mpeg",
     "application/json",
+    "image/vnd.radiance",  # M5: equirectangular sky (Radiance RGBE)
+    "application/x-blender",  # M5: editable source of a generated asset
 }
 
 
@@ -103,13 +105,30 @@ async def read_authorized_blob(db: AsyncSession, tenant_id: str, sha: str) -> tu
     blob = await db.get(Blob, sha)
     if blob is None:
         raise WFError(404, "not_found", "blob not found")
+    return blob, await read_blob_bytes(db, blob)
+
+
+async def read_blob_bytes(db: AsyncSession, blob: Blob) -> bytes:
+    """Bytes of a stored blob, integrity-checked. No ACL: callers authorize."""
     if blob.storage == "db":
         data = blob.data or b""
     else:
-        path = _fs_path(get_wf_settings().blob_dir, sha)
+        path = _fs_path(get_wf_settings().blob_dir, blob.sha256)
         if not path.exists():
             raise WFError(503, "blob_unavailable", "blob content unavailable")
         data = path.read_bytes()
-    if hashlib.sha256(data).hexdigest() != sha:
+    if hashlib.sha256(data).hexdigest() != blob.sha256:
         raise WFError(500, "blob_corrupt", "stored blob does not match its hash")
-    return blob, data
+    return data
+
+
+async def grant_world_blobs(db: AsyncSession, tenant_id: str, world_id: str,
+                            hashes: set[str]) -> None:
+    """Make blobs readable through this world (idempotent ACL rows)."""
+    if not hashes:
+        return
+    existing = set((await db.execute(
+        select(BlobRef.sha256).where(BlobRef.tenant_id == tenant_id, BlobRef.world_id == world_id,
+                                     BlobRef.sha256.in_(hashes)))).scalars())
+    for sha in sorted(hashes - existing):
+        db.add(BlobRef(tenant_id=tenant_id, sha256=sha, world_id=world_id))

@@ -55,6 +55,14 @@ class WFSettings(BaseSettings):
     # Admin diagnostic runs (real CPU work, silent phases) for ops checks.
     diagnostics: bool = False
 
+    # M5 — remote workers (Blender / browser QA on a user's PC).
+    # A ready task whose capability no live worker offers blocks its run after this delay.
+    no_worker_grace_seconds: float = 60
+    worker_token_days: int = 90
+    remote_poll_seconds: float = 3.0
+    # Visual QA loop: captures + deterministic rules + local fixes, bounded.
+    qa_max_iterations: int = 3
+
     # Quotas (MVP).
     max_worlds_per_tenant: int = 50
     max_active_runs_per_tenant: int = 1

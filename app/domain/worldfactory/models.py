@@ -314,6 +314,32 @@ class Worker(Base):
     status = Column(String(16), nullable=False, default="active")  # active | stopped
     started_at = _created_col()
     last_seen_at = Column(DateTime(timezone=True), nullable=False, default=utcnow)
+    # M5: "local" = server-side process (every tenant), "remote" = an agent on a
+    # user's machine, authenticated by a worker token and bound to ONE tenant.
+    kind = Column(String(16), nullable=False, default="local")
+    tenant_id = Column(String(36), ForeignKey("wf_tenants.id", ondelete="CASCADE"),
+                       nullable=True, index=True)
+    label = Column(String(80), nullable=True)
+
+
+class WorkerToken(Base):
+    """Credential of a remote worker agent (M5): scoped to one tenant and a set
+    of capabilities, expiring, revocable. Only the SHA-256 of the secret is
+    stored; the secret is shown once, at creation."""
+
+    __tablename__ = "wf_worker_tokens"
+
+    id = _id_col()
+    tenant_id = Column(String(36), ForeignKey("wf_tenants.id", ondelete="CASCADE"),
+                       nullable=False, index=True)
+    label = Column(String(80), nullable=False)
+    secret_sha256 = Column(String(64), nullable=False)
+    capabilities = Column(JSONType, nullable=False, default=list)
+    created_by = Column(Integer, nullable=False)
+    created_at = _created_col()
+    expires_at = Column(DateTime(timezone=True), nullable=False)
+    revoked_at = Column(DateTime(timezone=True), nullable=True)
+    last_used_at = Column(DateTime(timezone=True), nullable=True)
 
 
 class ModelRate(Base):

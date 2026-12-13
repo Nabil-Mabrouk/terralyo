@@ -1,0 +1,4 @@
+# Agent World Factory (PC du créateur) — PAS dans l image serveur.
+# python -m pip install -r app/domain/worldfactory/agent_requirements.txt
+httpx==0.28.1
+playwright==1.66.0

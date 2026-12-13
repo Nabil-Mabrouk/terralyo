@@ -10,6 +10,9 @@ import { Route } from "react-router-dom";
 
 const WorldsPage = lazy(() => import("./worldfactory/features/WorldsPage"));
 const StudioPage = lazy(() => import("./worldfactory/features/StudioPage"));
+// Rendu piloté par l'agent de QA visuelle (M5) : sans session, le jeton du
+// worker est injecté par l'agent hors du JavaScript de la page.
+const CapturePage = lazy(() => import("./worldfactory/features/CapturePage"));
 
 function Lazy({ children }: { children: ReactNode }) {
   return <Suspense fallback={<div style={{ padding: 40 }}>Chargement du studio…</div>}>{children}</Suspense>;
@@ -19,5 +22,6 @@ export const domainRoutes = (
   <>
     <Route path="studio" element={<Lazy><WorldsPage /></Lazy>} />
     <Route path="studio/:worldId" element={<Lazy><StudioPage /></Lazy>} />
+    <Route path="wf-capture" element={<Lazy><CapturePage /></Lazy>} />
   </>
 );

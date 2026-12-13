@@ -1,0 +1,73 @@
+{
+ "met": false,
+ "passes": [
+  {
+   "valid": true,
+   "frames": 2476.0,
+   "max_ms": 87.0,
+   "p50_ms": 25.3,
+   "p95_ms": 30.2,
+   "p99_ms": 38.23,
+   "avg_fps": 41.27,
+   "hidden_s": 0.0,
+   "low1_fps": 19.57,
+   "duration_s": 60.0
+  },
+  {
+   "valid": true,
+   "frames": 2003.0,
+   "max_ms": 751.9,
+   "p50_ms": 28.1,
+   "p95_ms": 51.9,
+   "p99_ms": 98.52,
+   "avg_fps": 33.39,
+   "hidden_s": 0.0,
+   "low1_fps": 4.75,
+   "duration_s": 59.99
+  },
+  {
+   "valid": true,
+   "frames": 2094.0,
+   "max_ms": 422.0,
+   "p50_ms": 27.8,
+   "p95_ms": 46.14,
+   "p99_ms": 94.34,
+   "avg_fps": 34.9,
+   "hidden_s": 0.0,
+   "low1_fps": 6.78,
+   "duration_s": 60.0
+  }
+ ],
+ "target": {
+  "fps": 30,
+  "low_1pct_fps": 24
+ },
+ "profile": {
+  "gpu": "ANGLE (Intel, Intel(R) UHD Graphics (0x00009A78) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+  "browser": "chromium 159.0.4402.55",
+  "viewport": [
+   1920,
+   1080
+  ],
+  "memory_gb": "16",
+  "cpu_threads": "4",
+  "device_pixel_ratio": "1"
+ },
+ "seconds": 220.0,
+ "summary": {
+  "loaded_mb": 8.04,
+  "p95_ms_max": 51.9,
+  "avg_fps_min": 33.4,
+  "low1_fps_min": 4.8
+ },
+ "verdict": "cible non atteinte sur ce matériel",
+ "versions": {
+  "agent": "1.0.0",
+  "blender": "4.5.17",
+  "browser": "chromium 159.0.4402.55",
+  "bundle_sha256": "90b9891649c24b6d0ac10a7ac4d9b9fc99e77db14e22eeec1e13c15c411ce62d"
+ },
+ "revision_id": null,
+ "valid_passes": 3,
+ "external_cost": "0"
+}

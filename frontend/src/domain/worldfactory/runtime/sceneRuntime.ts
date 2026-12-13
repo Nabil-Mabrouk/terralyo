@@ -11,9 +11,14 @@
 // - mode "play" (M4): no orbit controls, no calibration helpers, no audio
 //   markers; continuous rendering driven by a frame hook (the play runtime);
 //   entities flagged components.play.hidden are not drawn.
+// - environment (M5): a bound material library (shared PBR materials swapped
+//   by name), a physical sky HDR (background + image-based lighting, sun
+//   intensity normalised by the Blender job) and the exposure; all loaded
+//   BEFORE the atomic swap, like the entity assets.
 
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
+import { HDRLoader } from "three/examples/jsm/loaders/HDRLoader.js";
 import type { SceneEntity, Snapshot } from "../protocol/types";
 import { AssetPool } from "./assetPool";
 
@@ -29,6 +34,13 @@ interface EntityNode {
 interface MaterialOverride {
   base_color?: number[];
   roughness?: number;
+}
+
+interface SkyComponent {
+  asset_ref?: string;
+  sun_intensity?: number;
+  environment_intensity?: number;
+  horizon_rgb?: number[];
 }
 
 interface AudioComponent {
@@ -68,6 +80,10 @@ export class SceneRuntime {
   private nodes = new Map<string, EntityNode>();
   private pool: AssetPool;
   private sun = new THREE.DirectionalLight("#fff4e0", 2.4);
+  private hemisphere = new THREE.HemisphereLight("#dfe9f3", "#4a4a3a", 0.9);
+  private librarySha: string | null = null;
+  private skySha: string | null = null;
+  private skyTexture: THREE.DataTexture | null = null;
   private generation = 0;
   private framed = false;
   private disposed = false;
@@ -109,7 +125,7 @@ export class SceneRuntime {
 
     this.scene.background = new THREE.Color("#9fb6c9");
     this.scene.fog = new THREE.Fog("#9fb6c9", 180, 600);
-    this.scene.add(new THREE.HemisphereLight("#dfe9f3", "#4a4a3a", 0.9));
+    this.scene.add(this.hemisphere);
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.set(2048, 2048);
     const s = this.sun.shadow.camera;
@@ -316,6 +332,69 @@ export class SceneRuntime {
     // Azimuth measured from north (-Z) clockwise towards east (+X).
     this.sun.position.set(Math.sin(az) * Math.cos(el) * d, Math.sin(el) * d, -Math.cos(az) * Math.cos(el) * d);
     this.sun.target.position.set(0, 0, 0);
+    const lighting = (environment.lighting ?? {}) as { exposure?: number };
+    this.renderer.toneMappingExposure = typeof lighting.exposure === "number" ? lighting.exposure : 1;
+    const sky = (environment.sky ?? null) as SkyComponent | null;
+    if (this.skyTexture && sky && typeof sky === "object") {
+      // Physical sky: irradiance on the ground (sky + sun) normalised to π.
+      this.scene.background = this.skyTexture;
+      this.scene.environment = this.skyTexture;
+      this.scene.environmentIntensity = sky.environment_intensity ?? 1;
+      this.hemisphere.intensity = 0;
+      this.sun.color.set("#ffffff");
+      this.sun.intensity = sky.sun_intensity ?? 3;
+      const h = sky.horizon_rgb;
+      if (h && this.scene.fog) (this.scene.fog as THREE.Fog).color.setRGB(h[0], h[1], h[2], THREE.LinearSRGBColorSpace);
+    } else {
+      this.scene.background = new THREE.Color("#9fb6c9");
+      this.scene.environment = null;
+      this.hemisphere.intensity = 0.9;
+      this.sun.color.set("#fff4e0");
+      this.sun.intensity = 2.4;
+      if (this.scene.fog) (this.scene.fog as THREE.Fog).color.set("#9fb6c9");
+    }
+  }
+
+  /** Material library + sky of the snapshot, loaded before the swap. */
+  private async loadEnvironment(snapshot: Snapshot): Promise<{ library: Map<string, THREE.Material> | null | undefined; sky: THREE.DataTexture | null | undefined; skySha: string | null; libSha: string | null }> {
+    const env = snapshot.environment as { materials?: { library?: string }; sky?: SkyComponent | string };
+    const libRef = env.materials?.library;
+    const libSha = libRef ? snapshot.assets[libRef]?.sha256 ?? null : null;
+    let library: Map<string, THREE.Material> | null | undefined; // undefined: unchanged
+    if (libSha !== this.librarySha) {
+      library = null;
+      if (libSha) {
+        try {
+          library = await this.pool.loadLibrary(libSha);
+        } catch (error) {
+          this.callbacks.onError?.(`Bibliothèque de matériaux illisible : ${String(error)}`);
+        }
+      }
+    }
+    const skyRef = typeof env.sky === "object" && env.sky ? env.sky.asset_ref : undefined;
+    const skySha = skyRef ? snapshot.assets[skyRef]?.sha256 ?? null : null;
+    let sky: THREE.DataTexture | null | undefined;
+    if (skySha !== this.skySha) {
+      sky = null;
+      if (skySha) {
+        try {
+          const buffer = await this.fetchBlob(skySha);
+          const data = new HDRLoader().setDataType(THREE.HalfFloatType).parse(buffer);
+          const texture = new THREE.DataTexture(data.data, data.width, data.height, THREE.RGBAFormat, data.type);
+          texture.mapping = THREE.EquirectangularReflectionMapping;
+          texture.colorSpace = THREE.LinearSRGBColorSpace;
+          texture.minFilter = THREE.LinearFilter;
+          texture.magFilter = THREE.LinearFilter;
+          texture.generateMipmaps = false;
+          texture.flipY = true;
+          texture.needsUpdate = true;
+          sky = texture;
+        } catch (error) {
+          this.callbacks.onError?.(`Ciel HDR illisible : ${String(error)}`);
+        }
+      }
+    }
+    return { library, sky, skySha, libSha };
   }
 
   /** Bring the scene to `snapshot`. Concurrent calls: the latest wins. */
@@ -325,6 +404,10 @@ export class SceneRuntime {
     const shaFor = (e: SceneEntity) => snapshot.assets[e.asset_ref]?.sha256 ?? null;
 
     // 1. Preload everything needed BEFORE touching the scene.
+    const environment = await this.loadEnvironment(snapshot);
+    if (generation !== this.generation || this.disposed) return;
+    const libraryChanged = environment.library !== undefined;
+    if (libraryChanged) this.pool.setLibrary(environment.library ?? null);
     const needed = new Set<string>();
     for (const entity of wanted.values()) {
       const sha = shaFor(entity);
@@ -344,6 +427,24 @@ export class SceneRuntime {
     if (generation !== this.generation || this.disposed) return;
 
     // 2. Apply all changes synchronously (atomic swap at a frame boundary).
+    if (libraryChanged) {
+      this.librarySha = environment.library ? environment.libSha : null;
+      for (const node of this.nodes.values()) node.json = ""; // re-clone with the new materials
+      for (const node of this.nodes.values()) {
+        if (!node.sha || !node.mesh) continue;
+        const fresh = this.pool.acquire(node.sha);
+        node.container.remove(node.mesh);
+        this.pool.release(node.sha);
+        node.container.add(fresh);
+        node.mesh = fresh;
+        node.ownMaterials = [];
+      }
+    }
+    if (environment.sky !== undefined) {
+      this.skyTexture?.dispose();
+      this.skyTexture = environment.sky;
+      this.skySha = environment.skySha;
+    }
     for (const [id, node] of [...this.nodes]) {
       if (!wanted.has(id)) this.removeNode(id, node);
     }
@@ -623,6 +724,53 @@ export class SceneRuntime {
     this.callbacks.onSelect?.((object?.userData.entityId as string | undefined) ?? null);
   };
 
+  /** Point the camera (capture / QA views) and draw one frame now. */
+  setView(position: number[], target: number[], fov: number) {
+    this.camera.position.fromArray(position);
+    this.camera.fov = fov;
+    this.camera.updateProjectionMatrix();
+    this.camera.lookAt(new THREE.Vector3().fromArray(target));
+    this.renderNow();
+  }
+
+  /**
+   * Compile every shader and upload every texture now (all LOD levels
+   * included), so the first frames of a walk do not stall on GPU uploads.
+   */
+  async warmUp(): Promise<void> {
+    const lods: THREE.LOD[] = [];
+    this.root.traverse((o) => {
+      if ((o as THREE.LOD).isLOD) lods.push(o as THREE.LOD);
+    });
+    for (const lod of lods) for (const level of lod.levels) level.object.visible = true;
+    const textures = new Set<THREE.Texture>();
+    this.scene.traverse((o) => {
+      const mesh = o as THREE.Mesh;
+      if (!mesh.isMesh) return;
+      for (const m of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) {
+        for (const value of Object.values(m)) if ((value as THREE.Texture)?.isTexture) textures.add(value as THREE.Texture);
+      }
+    });
+    for (const texture of textures) this.renderer.initTexture(texture);
+    await this.renderer.compileAsync(this.scene, this.camera);
+    this.renderer.render(this.scene, this.camera);
+    for (const lod of lods) lod.update(this.camera);
+    this.dirty = true;
+  }
+
+  renderNow() {
+    this.renderer.render(this.scene, this.camera);
+    this.dirty = false;
+  }
+
+  get missingMaterials(): string[] {
+    return [...this.pool.missingMaterials].sort();
+  }
+
+  get gl(): WebGLRenderingContext | WebGL2RenderingContext {
+    return this.renderer.getContext();
+  }
+
   stats() {
     const info = this.renderer.info;
     return {
@@ -651,6 +799,7 @@ export class SceneRuntime {
     for (const [id, source] of [...this.audioSources]) this.removeAudio(id, source);
     for (const [id, node] of [...this.nodes]) this.removeNode(id, node);
     this.pool.disposeAll();
+    this.skyTexture?.dispose();
     this.controls?.dispose();
     this.renderer.dispose();
     this.renderer.domElement.remove();

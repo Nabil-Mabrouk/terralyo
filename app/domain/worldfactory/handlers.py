@@ -8,7 +8,7 @@ import time
 
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from app.domain.worldfactory import catalogue, diagnostics, play
+from app.domain.worldfactory import catalogue, diagnostics, enrich, jobs, play, qa
 from app.domain.worldfactory.edits import edit_apply
 from app.domain.worldfactory.generators import greybox
 from app.domain.worldfactory.generators.glb import parse_glb
@@ -58,3 +58,6 @@ HANDLERS: dict[str, Handler] = {name: _greybox_handler(name) for name in greybox
 HANDLERS["edit.apply"] = edit_apply
 HANDLERS.update(diagnostics.HANDLERS)
 HANDLERS.update(play.HANDLERS)
+HANDLERS.update(jobs.HANDLERS)
+HANDLERS.update(enrich.HANDLERS)
+HANDLERS.update(qa.HANDLERS)

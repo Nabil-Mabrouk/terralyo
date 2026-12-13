@@ -1,0 +1,50 @@
+{
+ "assets": {
+  "calibration": {
+   "bounds_m": [
+    [
+     -3.01,
+     -0.02,
+     -2.01
+    ],
+    [
+     3.01,
+     1.0,
+     2.01
+    ]
+   ],
+   "collision": {
+    "shape": "none"
+   },
+   "cube_size_m": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "files": {
+    "preview": "calibration.png",
+    "runtime": "calibration.glb",
+    "source": "calibration.blend"
+   },
+   "materials": [
+    "calib/cube",
+    "calib/grey-18",
+    "calib/grid",
+    "calib/plate",
+    "calib/sphere-m0-r000",
+    "calib/sphere-m0-r025",
+    "calib/sphere-m0-r050",
+    "calib/sphere-m0-r075",
+    "calib/sphere-m0-r100",
+    "calib/sphere-m1-r000",
+    "calib/sphere-m1-r025",
+    "calib/sphere-m1-r050",
+    "calib/sphere-m1-r075",
+    "calib/sphere-m1-r100"
+   ],
+   "triangles": 9780
+  }
+ },
+ "blender": "4.5.17 LTS",
+ "script": "calibration"
+}

@@ -266,10 +266,14 @@ def worker_capabilities() -> list[str]:
 
 
 async def claim_task(factory: async_sessionmaker[AsyncSession], worker_id: str = WORKER_ID,
-                     capabilities: list[str] | None = None) -> TaskContext | None:
+                     capabilities: list[str] | None = None,
+                     tenant_id: str | None = None) -> TaskContext | None:
+    """Claim the next ready task. `tenant_id`: a remote agent only ever sees
+    the tasks of the tenant its token belongs to."""
     settings = get_wf_settings()
     capabilities = capabilities or worker_capabilities()
     now = utcnow()
+    scope = [Run.tenant_id == tenant_id] if tenant_id is not None else []
     async with factory() as db:
         # Candidates are read WITHOUT locks; only the row actually claimed is
         # locked (SKIP LOCKED), so concurrent workers never block or starve
@@ -279,7 +283,8 @@ async def claim_task(factory: async_sessionmaker[AsyncSession], worker_id: str =
                 select(Task.id, Task.depends_on)
                 .join(Run, Run.id == Task.run_id)
                 .where(Task.status == "queued", Task.available_at <= now,
-                       Task.capability.in_(capabilities), Run.status.in_(CLAIMABLE_RUN))
+                       Task.capability.in_(capabilities), Run.status.in_(CLAIMABLE_RUN),
+                       *scope)
                 .order_by(Task.available_at, Task.position)
                 .limit(50)
             )
@@ -717,6 +722,8 @@ async def supervise(factory: async_sessionmaker[AsyncSession]) -> None:
         ).scalars().all()
         for task in expired:
             run = await db.get(Run, task.run_id)
+            if task.lease_owner and task.lease_owner.startswith("remote:"):
+                log.warning("remote worker %s lost task %s", task.lease_owner, task.id)
             branch = await journal.lock_branch(db, run.branch_id, run.tenant_id)
             task.lease_owner = None
             task.lease_expires_at = None
@@ -781,6 +788,9 @@ async def supervise(factory: async_sessionmaker[AsyncSession]) -> None:
                      "external_cost": await ledger.run_cost_brief(db, run)},
                     run_id=run.id)
                 continue
+            if run.status in ("queued", "running") and not in_flight:
+                if await _block_if_no_worker(db, run, tasks, now):
+                    continue
             if run.status not in ("running", "pausing", "cancelling"):
                 continue
             last_beat = _aware(run.last_heartbeat_at) or _aware(run.started_at) or now
@@ -810,6 +820,61 @@ async def supervise(factory: async_sessionmaker[AsyncSession]) -> None:
         await db.commit()
 
 
+async def live_capabilities(db: AsyncSession, now: datetime) -> list[tuple[set[str], str | None]]:
+    """(capabilities, tenant scope) of every worker seen recently. Remote agents
+    poll every few seconds; local workers touch at each heartbeat."""
+    settings = get_wf_settings()
+    window = max(3 * settings.heartbeat_seconds, 30.0)
+    rows = (
+        await db.execute(select(Worker).where(Worker.status == "active",
+                                              Worker.last_seen_at >= now - timedelta(seconds=window)))
+    ).scalars().all()
+    return [(set(w.capabilities or []), w.tenant_id) for w in rows]
+
+
+async def _block_if_no_worker(db: AsyncSession, run: Run, tasks: list[Task],
+                              now: datetime) -> bool:
+    """A ready task needs a capability no live worker offers (e.g. Blender on a
+    PC that is off): block the run with an explicit reason after a grace delay,
+    instead of leaving it queued forever. CPU work is never blocked here: the
+    server worker running is an operations matter, reported by /workers."""
+    settings = get_wf_settings()
+    by_id = {t.id: t for t in tasks}
+    live = None
+    for task in sorted(tasks, key=lambda t: t.position):
+        if task.status != "queued" or task.capability == "cpu":
+            continue
+        deps = [by_id.get(d) for d in task.depends_on or []]
+        if any(d is None or d.status != "succeeded" for d in deps):
+            continue
+        ready_since = max([_aware(task.available_at) or now, _aware(run.created_at) or now,
+                           *[_aware(d.finished_at) or now for d in deps]])
+        if (now - ready_since).total_seconds() < settings.no_worker_grace_seconds:
+            continue
+        if live is None:
+            live = await live_capabilities(db, now)
+        if any(task.capability in caps and scope in (None, run.tenant_id)
+               for caps, scope in live):
+            continue
+        branch = await journal.lock_branch(db, run.branch_id, run.tenant_id)
+        labels = {"blender": "Blender", "browser": "navigateur (QA visuelle)"}
+        message = (f"Aucun worker « {labels.get(task.capability, task.capability)} » "
+                   f"connecté depuis {settings.no_worker_grace_seconds:.0f} s : lancez l'agent "
+                   "sur le PC puis « Reprendre », ou annulez.")
+        task.status = "blocked"
+        task.finished_at = now
+        task.error = f"no_worker: {message}"
+        payload = {"title": task.title, "code": "no_worker", "message": message,
+                   "details": {"capability": task.capability}}
+        await journal.append_event(db, branch, "task.blocked", payload, run_id=run.id,
+                                   task_id=task.id)
+        run.status = "blocked"
+        run.blocked_reason = f"no_worker: {message}"[:2000]
+        await journal.append_event(db, branch, "run.blocked", payload, run_id=run.id)
+        return True
+    return False
+
+
 # ---------------------------------------------------------------------- worker
 
 def worker_versions() -> dict:
@@ -835,6 +900,25 @@ async def register_worker(factory: async_sessionmaker[AsyncSession], worker_id: 
         worker.status = "active"
         worker.last_seen_at = utcnow()
         await db.commit()
+
+
+async def touch_remote_worker(db: AsyncSession, worker_id: str, *, tenant_id: str, label: str,
+                              capabilities: list[str], versions: dict,
+                              concurrency: int) -> None:
+    """Register / refresh a remote agent (no hostname or pid of the user's PC)."""
+    worker = await db.get(Worker, worker_id)
+    if worker is None:
+        worker = Worker(id=worker_id, hostname="remote", pid=0, kind="remote",
+                        tenant_id=tenant_id)
+        db.add(worker)
+    worker.kind = "remote"
+    worker.tenant_id = tenant_id
+    worker.label = label[:80]
+    worker.capabilities = capabilities
+    worker.versions = versions
+    worker.max_concurrency = concurrency
+    worker.status = "active"
+    worker.last_seen_at = utcnow()
 
 
 async def touch_worker(factory: async_sessionmaker[AsyncSession], worker_id: str,

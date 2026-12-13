@@ -21,10 +21,13 @@ from app.domain.worldfactory import (
     catalogue,
     diagnostics,
     edits,
+    enrich,
     history,
     journal,
     ledger,
     play,
+    qa,
+    remote,
     worlds,
 )
 from app.domain.worldfactory.blobs import read_authorized_blob
@@ -383,6 +386,26 @@ async def post_playable(world_id: str, branch_id: str,
     return JSONResponse(response, status_code=status_code)
 
 
+@router.post("/worlds/{world_id}/branches/{branch_id}/enrich", status_code=202)
+async def post_enrich(world_id: str, branch_id: str,
+                      idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
+                      ctx: WFContext = Depends(get_wf_context),
+                      db: AsyncSession = Depends(get_db)) -> JSONResponse:
+    """Blender enrichment + bounded visual QA + play gate + perf profile (M5)."""
+    require_write(ctx)
+    response, status_code = await idempotent(
+        db, ctx, f"POST /worlds/{world_id}/branches/{branch_id}/enrich", idempotency_key, {},
+        lambda: enrich.create_enrich_run(db, ctx, world_id, branch_id))
+    return JSONResponse(response, status_code=status_code)
+
+
+@router.get("/runs/{run_id}/qa")
+async def get_run_qa(run_id: str, ctx: WFContext = Depends(get_wf_context),
+                     db: AsyncSession = Depends(get_db)) -> dict:
+    run = await _tenant_run(db, ctx, run_id)
+    return await qa.run_qa(db, ctx.tenant_id, run.id)
+
+
 @router.get("/worlds/{world_id}/branches/{branch_id}/play-save")
 async def get_play_save(world_id: str, branch_id: str, ctx: WFContext = Depends(get_wf_context),
                         db: AsyncSession = Depends(get_db)) -> JSONResponse:
@@ -406,19 +429,46 @@ async def list_workers(ctx: WFContext = Depends(get_wf_context),
     """Registered worker processes (liveness, capabilities). Studio admins only."""
     settings = get_wf_settings()
     now = utcnow()
-    rows = (await db.execute(select(Worker).order_by(Worker.last_seen_at.desc()).limit(20))
-            ).scalars().all()
+    # Server workers (shared) + this tenant's own remote agents only.
+    rows = (await db.execute(
+        select(Worker).where((Worker.kind == "local") | (Worker.tenant_id == ctx.tenant_id))
+        .order_by(Worker.last_seen_at.desc()).limit(20))).scalars().all()
     items = []
     for worker in rows:
         seen = worker.last_seen_at if worker.last_seen_at.tzinfo else \
             worker.last_seen_at.replace(tzinfo=now.tzinfo)
         age = (now - seen).total_seconds()
         stale = worker.status == "active" and age > settings.heartbeat_seconds * 3
-        items.append({"worker_id": worker.id, "capabilities": worker.capabilities,
+        items.append({"worker_id": worker.id, "kind": worker.kind, "label": worker.label,
+                      "capabilities": worker.capabilities,
                       "versions": worker.versions, "max_concurrency": worker.max_concurrency,
                       "status": "unresponsive" if stale else worker.status,
                       "last_seen_at": seen.isoformat(), "last_seen_s": round(age, 1)})
     return {"items": items}
+
+
+@router.post("/worker-tokens", status_code=201)
+async def post_worker_token(body: dict[str, Any] = Body(default={}),
+                            ctx: WFContext = Depends(get_wf_context),
+                            db: AsyncSession = Depends(get_db)) -> JSONResponse:
+    """Create a remote agent token (owner only). The plaintext is returned once."""
+    response = await remote.create_token(db, ctx, body)
+    await db.commit()
+    return JSONResponse(response, status_code=201, headers={"Cache-Control": "no-store"})
+
+
+@router.get("/worker-tokens")
+async def get_worker_tokens(ctx: WFContext = Depends(get_wf_context),
+                            db: AsyncSession = Depends(get_db)) -> dict:
+    return await remote.list_tokens(db, ctx)
+
+
+@router.delete("/worker-tokens/{token_id}")
+async def delete_worker_token(token_id: str, ctx: WFContext = Depends(get_wf_context),
+                              db: AsyncSession = Depends(get_db)) -> dict:
+    response = await remote.revoke_token(db, ctx, token_id)
+    await db.commit()
+    return response
 
 
 # ----------------------------------------------------------------------- blobs

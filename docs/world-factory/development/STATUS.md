@@ -1,11 +1,99 @@
 # État du développement — terralyo (World Factory sur châssis GitSky)
 
-- Jalon courant : **M4 livré**. Il rend le monde jouable : capsule Rapier et collisions déclarées, clavier, souris et manette avec remappage et pause, porte, objet à ramasser et audio spatial, `stable_head` promu par une gate de jouabilité, mode Jouer isolé des prévisualisations, sauvegardes serveur et migration d'état. Il s'appuie sur M3 (superviseur, DAG, ledger), M2 (catalogue, retouches, rollback, fork) et M1 (tranche procédurale). Toujours sans IA ; le monde n'est ni photoréaliste ni géographique.
+- Jalon courant : **M5 livré (partiel sur AT-13)**. Il enrichit le monde jouable : assets Blender paramétriques, avec sources et manifeste, produits sur le PC par un agent distant ; matériaux PBR partagés ; ciel physique ; arbres en niveaux de détail ; QA visuelle sur captures réelles avec corrections locales bornées ; mesure de performance réelle. Il s'appuie sur M4 (jouable, stable head), M3 (superviseur, DAG), M2 (catalogue, retouches) et M1. Toujours sans IA ; le monde n'est ni photoréaliste ni géographique.
 - Mode runtime : LOCAL_ONLY, plafond externe 0 USD ; aucun appel IA, aucune clé dans le dépôt.
 - Adaptations au châssis : [ADR-terralyo-0001](ADR-terralyo-0001-chassis.md). Les règles du châssis (`AGENTS.md`, `MODULES.md` racine) priment.
 - Accès : studio `/studio` derrière connexion, `WF_MIN_ROLE=admin`.
 
 ## Journal des sessions
+
+### 2026-12-13 — Claude Code (Opus 5.5) — D026–D029 (M5) — statut : gate M5 vérifiée en local ; AT-13 partiel (1 % bas non atteint sur GPU intégré)
+**Livré** (décisions : [ADR-terralyo-0005](ADR-terralyo-0005-m5-blender-agent-visual-qa.md), migration `0005_wf`)
+- Runner Blender (`blender/runner.py`, `blender/registry.py`) :
+  - Blender 4.5.17 LTS épinglé et vérifié ;
+  - bundle de scripts approuvé (hash `90b98916…`) ;
+  - paramètres validés par schéma ;
+  - lancement headless sans autoexec, délai d'expiration avec arrêt du processus ;
+  - sorties relues (liste blanche, 20 Mo, GLB analysé).
+- Sept scripts (`blender/scripts/`) : `materials`, `sky`, `calibration`, `ground`, `building`, `furniture`, `vegetation`.
+  - Publiés au catalogue avec source `.blend`, aperçu PNG et manifeste (licence, rapport, build, bounds).
+  - Réutilisation par clé de cache (`catalogue.reuse`).
+- Agent distant (`agent.py`, `remote.py`, `agent_requirements.txt`, hors image serveur) :
+  - jetons `wfw_` dont seul le hash est stocké, liés au tenant, aux capacités et à une échéance de 90 jours, révocables ;
+  - claim, heartbeat, artefacts (fence, hash et format vérifiés), complete et fail ;
+  - délai de tâche appliqué par le serveur au heartbeat ;
+  - blocage `no_worker` explicite quand aucun agent n'est connecté.
+- Enrichissement (`enrich.py`, `POST …/enrich`) : 11 étapes Blender ou réemploi, puis assemblage, 3 × (capture, revue), gate jouable et performance.
+  - Le placeur est volontairement naïf. Un ré-enrichissement garde la disposition corrigée par la QA.
+- QA (`qa.py`, `GET /runs/{id}/qa`) :
+  - règles : appui, houppier contre façade, porte dégagée, chevauchement, exposition, matériau absent, erreur de rendu, budget de triangles ;
+  - corrections sur la seule entité concernée ;
+  - la dernière itération garde la meilleure version et publie les constats restants.
+- Performance : `qa.perf` exécute 3 passes de 60 s à 1080p, en temps réel, après préchargement des shaders et des textures.
+  - Une passe où la fenêtre est masquée ou bridée est exclue et rend la mesure « partielle ».
+- Runtime web :
+  - bibliothèque de matériaux `wf/*` partagée, noms inconnus rapportés ;
+  - `THREE.LOD` à partir de `wf_lod_max_m` ;
+  - ciel HDR en fond et en éclairage par l'environnement, intensité du soleil mesurée, exposition ;
+  - page `/wf-capture` pilotée par l'agent, sans session : le jeton est injecté par interception, hors du JavaScript de la page.
+- Studio : panneau « Détail (Blender) » avec bouton d'enrichissement, workers et jetons (affichés une seule fois), QA (itérations, avant/après par vue, constats restants, performance).
+
+**Commandes réellement exécutées et résultats**
+- Pile locale réelle : API, worker CPU, PostgreSQL, et agent sur ce PC (Blender 4.5.17 et Edge du système via Playwright 1.66).
+  - **Premier enrichissement :**
+    - 11 tâches Blender réelles réussies en 7 min 50 s environ (matériaux 49 s, ciel 11 s, calibration 34 s, bâtiments 32 à 63 s) ;
+    - assemblage réussi ;
+    - QA 1 a échoué sur un bug de clé (`revision_id` écrasé par `complete_task`), corrigé (`captured_revision_id`).
+  - **Deuxième enrichissement :** 11 étapes sur 11 réutilisées du catalogue, 3 captures réelles, revues, gate, puis performance.
+  - **Monde neuf, même graine, build de production :** 11/11 réutilisées ; run réussi en 257 s.
+    - QA 1 : 59 constats (score 266 : appui ×42, houppier ×11, porte ×5, chevauchement ×1) et 55 corrections locales.
+    - QA 2 et QA 3 : score 0. Version gardée : QA 3.
+- Calibration : `test_real_blender_calibration_is_one_metre` passe avec Blender réel (cube de 1,000 × 1,000 × 1,000 m).
+- Performance mesurée sur ce PC : Intel UHD (ANGLE D3D11), 4 threads, Edge (Chromium 159), build de production, 1920 × 1080, DPR 1, 8,0 Mo chargés. 3 passes valides :
+
+  | Passe | Moyenne | p95 | 1 % bas |
+  |---|---|---|---|
+  | 1 | 41,3 i/s | 30,2 ms | 19,6 i/s |
+  | 2 | 33,4 i/s | 51,9 ms | 4,8 i/s |
+  | 3 | 34,9 i/s | 46,1 ms | 6,8 i/s |
+
+  Verdict « cible non atteinte sur ce matériel » : moyenne ≥ 30 atteinte, 1 % bas ≥ 24 non atteint.
+  - Une mesure précédente sur le serveur de développement Vite, sans préchargement, donnait un 1 % bas de 4,7 à 7,2 i/s.
+  - Deux passes d'une autre mesure, prises fenêtre masquée (1 i/s), ont révélé le bridage du navigateur, désormais détecté.
+- `pytest tests/domain` :
+  - PostgreSQL local avec `WF_BLENDER_PATH` : 90 passed (aucun skip, Blender réel compris) ;
+  - SQLite : 87 passed, 3 skipped ;
+  - `tests/domain/test_m5.py` (11) : bundle, jetons, protocole, enrichissement complet par agent simulé, réemploi, règles QA, placeur, performance bridée, Blender réel.
+  - `test_requirements.py` vérifie aussi que l'agent et les scripts Blender restent hors de l'image serveur.
+- `alembic` : `0005_wf` upgrade, downgrade (table et 3 colonnes supprimées) puis upgrade sur PostgreSQL vierge ; `alembic -n domain check` : aucun écart ; head `0005_wf`.
+- Front : `npm run typecheck` OK, `npm run build` OK ; `npm run test` 179/182 (les mêmes 3 échecs châssis `App.test.tsx`), dont `m5Runtime.test.ts` (4).
+- E2E Playwright (pile locale : API, worker, Vite, Edge) :
+  - `live-build` 3/3, `m2-edits`, `m3-supervision`, `m4-play` (jouer, manette) passent.
+  - `m4-play` « stable head » a d'abord échoué : le `POST /playable` a pris 3 min 10 s pour une limite de 120 s, avec des délais de connexion PostgreSQL pendant que le jeu tournait dans le navigateur.
+  - Relancé seul sur la machine au repos, il passe (1 min 53 s) : la marge reste faible sur cette machine à 4 threads.
+  - Le préchargement des shaders, essayé en mode jouer, cassait la marche et la manette (A/B) ; il est réservé à la page de capture.
+- Preuves `evidence/M5/` :
+  - `qa-{rue,aerienne,place,facade}-{before,after}.jpg` : captures réelles de QA 1 et QA 3 ;
+  - `qa-report.json` : constats et corrections ;
+  - `perf-1080p.json` ;
+  - `calibration.png` et `calibration-report.json` ;
+  - `material-library.png`.
+
+**Correctifs**
+- `blender_version` asynchrone dans l'agent.
+- Clé `revision_id` écrasée dans les résultats de capture et de revue.
+- Barre et pied de page du châssis visibles sur les captures : la page de capture passe au-dessus.
+- Requêtes bloquées volontairement par l'agent comptées comme erreurs de rendu.
+- Tâche distante qui dépassait son délai grâce aux heartbeats.
+- Passes de performance bridées à 1 i/s (fenêtre masquée) : désormais détectées et exclues.
+- Arbres retirés par la QA qui revenaient au ré-enrichissement.
+- Préchargement en mode jouer retiré : il cassait les E2E M4 (A/B confirmé).
+
+**Limites**
+- **AT-13 partiel** : 1 % bas < 24 i/s sur un GPU intégré (Intel UHD), mesuré pendant que l'API, le worker, PostgreSQL et l'agent tournaient sur la même machine à 2 cœurs. Aucune mesure sur GPU dédié ni en production.
+- QA géométrique et déterministe. Les captures sont des preuves ; elles ne sont pas critiquées par un modèle de vision (M7, D035). Le pavillon du café et la fontaine restent les primitives de M4.
+- L'agent n'a pas été lancé contre la production : il faut l'accord de l'utilisateur et un jeton créé par lui. En production, seules les routes ont été vérifiées (401 attendu).
+- Pas de compression des textures (KTX2) ni de Draco.
 
 ### 2026-12-13 — Claude Code (Opus 5.5) — D022–D025 (M4) — statut : gate M4 vérifiée en local, manette physique non testée
 **Livré** (décisions : [ADR-terralyo-0004](ADR-terralyo-0004-m4-play-stable-head.md), migration `0004_wf`)

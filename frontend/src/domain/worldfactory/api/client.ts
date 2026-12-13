@@ -191,6 +191,75 @@ export interface PlaySaveWire {
   updated_at: string | null;
 }
 
+export interface QaIssue {
+  rule: string;
+  severity: "critical" | "major" | "minor" | "info";
+  message: string;
+  entity_id: string | null;
+  position_m?: number[];
+  views?: string[];
+  detail: Record<string, unknown>;
+}
+
+export interface QaView {
+  name: string;
+  label: string;
+  sha256: string;
+  stats: Record<string, number>;
+}
+
+export interface QaIteration {
+  iteration: number;
+  final: boolean;
+  revision_id: string;
+  score: number;
+  issues: QaIssue[];
+  by_rule: Record<string, number>;
+  fixes: { rule: string; entity_id?: string; fix: Record<string, unknown> }[];
+  views: QaView[];
+  kept: string | null;
+  best: { iteration: number; revision_id: string; score: number } | null;
+  skipped: string | null;
+}
+
+export interface PerfResult {
+  target: { fps: number; low_1pct_fps: number };
+  passes: { frames: number; avg_fps: number; p95_ms: number; low1_fps: number; p99_ms?: number }[];
+  summary: { avg_fps_min: number; low1_fps_min: number; p95_ms_max: number; loaded_mb: number | null };
+  met: boolean;
+  verdict: string;
+  profile: Record<string, unknown>;
+}
+
+export interface RunQa {
+  run_id: string;
+  iterations: QaIteration[];
+  perf: PerfResult | null;
+  status: Record<string, string>;
+}
+
+export interface WorkerInfo {
+  worker_id: string;
+  kind: "local" | "remote";
+  label: string | null;
+  capabilities: string[];
+  versions: Record<string, unknown>;
+  status: string;
+  last_seen_s: number;
+}
+
+export interface WorkerToken {
+  token_id: string;
+  label: string;
+  capabilities: string[];
+  status: "active" | "revoked" | "expired";
+  created_at: string | null;
+  expires_at: string | null;
+  last_used_at: string | null;
+  token?: string;
+  notice?: string;
+}
+
 const LOCAL_BUDGET = { mode: "LOCAL_ONLY", currency: "USD", maximum: "0" };
 
 function postJson(path: string, body: unknown, idempotencyKey: string): Promise<Response> {
@@ -267,6 +336,23 @@ export const wfApi = {
     json<{ run_id: string }>(
       await postJson(`${WF}/worlds/${worldId}/branches/${branchId}/playable`, {}, idempotencyKey),
     ),
+  enrich: async (worldId: string, branchId: string, idempotencyKey: string) =>
+    json<{ run_id: string; blender_steps: number; reused_steps: number }>(
+      await postJson(`${WF}/worlds/${worldId}/branches/${branchId}/enrich`, {}, idempotencyKey),
+    ),
+  runQa: async (runId: string) => json<RunQa>(await apiFetch(`${WF}/runs/${runId}/qa`)),
+  workers: async () => json<{ items: WorkerInfo[] }>(await apiFetch(`${WF}/workers`)),
+  workerTokens: async () => json<{ items: WorkerToken[] }>(await apiFetch(`${WF}/worker-tokens`)),
+  createWorkerToken: async (label: string, capabilities: string[]) =>
+    json<WorkerToken>(
+      await apiFetch(`${WF}/worker-tokens`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ label, capabilities }),
+      }),
+    ),
+  revokeWorkerToken: async (tokenId: string) =>
+    json<WorkerToken>(await apiFetch(`${WF}/worker-tokens/${tokenId}`, { method: "DELETE" })),
   /** null when this user has no save on the branch. */
   playSave: async (worldId: string, branchId: string): Promise<PlaySaveWire | null> => {
     const response = await apiFetch(`${WF}/worlds/${worldId}/branches/${branchId}/play-save`);

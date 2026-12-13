@@ -1,0 +1,1921 @@
+{
+ "run_id": "a75c7994-afec-4c04-b263-f595cabfec86",
+ "iterations": [
+  {
+   "iteration": 1,
+   "score": 266,
+   "by_rule": {
+    "overlap": 1,
+    "door_clearance": 5,
+    "support_height": 42,
+    "crown_clearance": 11
+   },
+   "kept": null,
+   "best": null,
+   "fixes": [
+    {
+     "fix": {
+      "y": 0.02,
+      "kind": "set_height"
+     },
+     "rule": "support_height",
+     "entity_id": "bench-01"
+    },
+    {
+     "fix": {
+      "y": 0.02,
+      "kind": "set_height"
+     },
+     "rule": "support_height",
+     "entity_id": "bench-02"
+    },
+    {
+     "fix": {
+      "y": 0.02,
+      "kind": "set_height"
+     },
+     "rule": "support_height",
+     "entity_id": "bench-03"
+    },
+    {
+     "fix": {
+      "y": 0.02,
+      "kind": "set_height"
+     },
+     "rule": "support_height",
+     "entity_id": "bin-01"
+    },
+    {
+     "fix": {
+      "y": 0.02,
+      "kind": "set_height"
+     },
+     "rule": "support_height",
+     "entity_id": "bin-02"
+    },
+    {
+     "fix": {
+      "y": 0.02,
+      "kind": "set_height"
+     },
+     "rule": "support_height",
+     "entity_id": "bollard-01"
+    },
+    {
+     "fix": {
+      "y": 0.02,
+      "kind": "set_height"
+     },
+     "rule": "support_height",
+     "entity_id": "bollard-02"
+    },
+    {
+     "fix": {
+      "y": 0.02,
+      "kind": "set_height"
+     },
+     "rule": "support_height",
+     "entity_id": "bollard-03"
+    },
+    {
+     "fix": {
+      "y": 0.02,
+      "kind": "set_height"
+     },
+     "rule": "support_height",
+     "entity_id": "bollard-04"
+    },
+    {
+     "fix": {
+      "y": 0.15,
+      "kind": "set_height"
+     },
+     "rule": "support_height",
+     "entity_id": "lamp-e-01"
+    },
+    {
+     "fix": {
+      "y": 0.15,
+      "kind": "set_height"
+     },
+     "rule": "support_height",
+     "entity_id": "lamp-e-02"
+    },
+    {
+     "fix": {
+      "y": 0.15,
+      "kind": "set_height"
+     },
+     "rule": "support_height",
+     "entity_id": "lamp-e-03"
+    },
+    {
+     "fix": {
+      "y": 0.15,
+      "kind": "set_height"
+     },
+     "rule": "support_height",
+     "entity_id": "lamp-e-04"
+    },
+    {
+     "fix": {
+      "y": 0.15,
+      "kind": "set_height"
+     },
+     "rule": "support_height",
+     "entity_id": "lamp-e-05"
+    },
+    {
+     "fix": {
+      "y": 0.15,
+      "kind": "set_height"
+     },
+     "rule": "support_height",
+     "entity_id": "lamp-w-01"
+    },
+    {
+     "fix": {
+      "y": 0.15,
+      "kind": "set_height"
+     },
+     "rule": "support_height",
+     "entity_id": "lamp-w-02"
+    },
+    {
+     "fix": {
+      "y": 0.15,
+      "kind": "set_height"
+     },
+     "rule": "support_height",
+     "entity_id": "lamp-w-03"
+    },
+    {
+     "fix": {
+      "y": 0.15,
+      "kind": "set_height"
+     },
+     "rule": "support_height",
+     "entity_id": "lamp-w-04"
+    },
+    {
+     "fix": {
+      "y": 0.15,
+      "kind": "set_height"
+     },
+     "rule": "support_height",
+     "entity_id": "lamp-w-05"
+    },
+    {
+     "fix": {
+      "y": 0.02,
+      "kind": "set_height"
+     },
+     "rule": "support_height",
+     "entity_id": "planter-01"
+    },
+    {
+     "fix": {
+      "y": 0.02,
+      "kind": "set_height"
+     },
+     "rule": "support_height",
+     "entity_id": "planter-02"
+    },
+    {
+     "fix": {
+      "y": 0.02,
+      "kind": "set_height"
+     },
+     "rule": "support_height",
+     "entity_id": "terrace-01"
+    },
+    {
+     "fix": {
+      "y": 0.02,
+      "kind": "set_height"
+     },
+     "rule": "support_height",
+     "entity_id": "terrace-02"
+    },
+    {
+     "fix": {
+      "y": 0.02,
+      "kind": "set_height"
+     },
+     "rule": "support_height",
+     "entity_id": "terrace-03"
+    },
+    {
+     "fix": {
+      "y": 0.15,
+      "kind": "set_height"
+     },
+     "rule": "support_height",
+     "entity_id": "tree-e-01"
+    },
+    {
+     "fix": {
+      "y": 0.15,
+      "kind": "set_height"
+     },
+     "rule": "support_height",
+     "entity_id": "tree-e-02"
+    },
+    {
+     "fix": {
+      "y": 0.15,
+      "kind": "set_height"
+     },
+     "rule": "support_height",
+     "entity_id": "tree-e-03"
+    },
+    {
+     "fix": {
+      "y": 0.15,
+      "kind": "set_height"
+     },
+     "rule": "support_height",
+     "entity_id": "tree-e-04"
+    },
+    {
+     "fix": {
+      "y": 0.15,
+      "kind": "set_height"
+     },
+     "rule": "support_height",
+     "entity_id": "tree-e-05"
+    },
+    {
+     "fix": {
+      "y": 0.15,
+      "kind": "set_height"
+     },
+     "rule": "support_height",
+     "entity_id": "tree-e-06"
+    },
+    {
+     "fix": {
+      "y": 0.15,
+      "kind": "set_height"
+     },
+     "rule": "support_height",
+     "entity_id": "tree-e-07"
+    },
+    {
+     "fix": {
+      "y": 0.15,
+      "kind": "set_height"
+     },
+     "rule": "support_height",
+     "entity_id": "tree-e-08"
+    },
+    {
+     "fix": {
+      "y": 0.15,
+      "kind": "set_height"
+     },
+     "rule": "support_height",
+     "entity_id": "tree-e-09"
+    },
+    {
+     "fix": {
+      "y": 0.15,
+      "kind": "set_height"
+     },
+     "rule": "support_height",
+     "entity_id": "tree-w-01"
+    },
+    {
+     "fix": {
+      "y": 0.15,
+      "kind": "set_height"
+     },
+     "rule": "support_height",
+     "entity_id": "tree-w-02"
+    },
+    {
+     "fix": {
+      "y": 0.15,
+      "kind": "set_height"
+     },
+     "rule": "support_height",
+     "entity_id": "tree-w-03"
+    },
+    {
+     "fix": {
+      "y": 0.15,
+      "kind": "set_height"
+     },
+     "rule": "support_height",
+     "entity_id": "tree-w-04"
+    },
+    {
+     "fix": {
+      "y": 0.15,
+      "kind": "set_height"
+     },
+     "rule": "support_height",
+     "entity_id": "tree-w-05"
+    },
+    {
+     "fix": {
+      "y": 0.15,
+      "kind": "set_height"
+     },
+     "rule": "support_height",
+     "entity_id": "tree-w-06"
+    },
+    {
+     "fix": {
+      "y": 0.15,
+      "kind": "set_height"
+     },
+     "rule": "support_height",
+     "entity_id": "tree-w-07"
+    },
+    {
+     "fix": {
+      "y": 0.15,
+      "kind": "set_height"
+     },
+     "rule": "support_height",
+     "entity_id": "tree-w-08"
+    },
+    {
+     "fix": {
+      "y": 0.15,
+      "kind": "set_height"
+     },
+     "rule": "support_height",
+     "entity_id": "tree-w-09"
+    },
+    {
+     "fix": {
+      "kind": "move",
+      "position_m": [
+       5.75,
+       0.0,
+       -24.5
+      ]
+     },
+     "rule": "crown_clearance",
+     "entity_id": "tree-e-03"
+    },
+    {
+     "fix": {
+      "kind": "remove"
+     },
+     "rule": "crown_clearance",
+     "entity_id": "tree-e-04"
+    },
+    {
+     "fix": {
+      "kind": "move",
+      "position_m": [
+       5.75,
+       0.0,
+       1.0
+      ]
+     },
+     "rule": "crown_clearance",
+     "entity_id": "tree-e-06"
+    },
+    {
+     "fix": {
+      "kind": "remove"
+     },
+     "rule": "crown_clearance",
+     "entity_id": "tree-e-07"
+    },
+    {
+     "fix": {
+      "kind": "move",
+      "position_m": [
+       -5.75,
+       0.0,
+       -35.0
+      ]
+     },
+     "rule": "crown_clearance",
+     "entity_id": "tree-w-02"
+    },
+    {
+     "fix": {
+      "kind": "move",
+      "asset_ref": "small-tree-19775d5e@1.0.0",
+      "position_m": [
+       -5.75,
+       0.0,
+       -17.0
+      ]
+     },
+     "rule": "crown_clearance",
+     "entity_id": "tree-w-03"
+    },
+    {
+     "fix": {
+      "kind": "swap",
+      "species": "small-tree",
+      "asset_ref": "small-tree-19775d5e@1.0.0"
+     },
+     "rule": "crown_clearance",
+     "entity_id": "tree-w-04"
+    },
+    {
+     "fix": {
+      "kind": "remove"
+     },
+     "rule": "crown_clearance",
+     "entity_id": "tree-w-05"
+    },
+    {
+     "fix": {
+      "kind": "move",
+      "position_m": [
+       -5.75,
+       0.0,
+       10.0
+      ]
+     },
+     "rule": "crown_clearance",
+     "entity_id": "tree-w-06"
+    },
+    {
+     "fix": {
+      "kind": "remove"
+     },
+     "rule": "crown_clearance",
+     "entity_id": "tree-w-08"
+    },
+    {
+     "fix": {
+      "kind": "swap",
+      "species": "small-tree",
+      "asset_ref": "small-tree-19775d5e@1.0.0"
+     },
+     "rule": "crown_clearance",
+     "entity_id": "tree-w-09"
+    },
+    {
+     "fix": {
+      "kind": "move",
+      "position_m": [
+       25.9,
+       0.0,
+       2.3
+      ]
+     },
+     "rule": "door_clearance",
+     "entity_id": "terrace-02"
+    },
+    {
+     "fix": {
+      "kind": "move",
+      "position_m": [
+       25.9,
+       0.0,
+       4.9
+      ]
+     },
+     "rule": "overlap",
+     "entity_id": "terrace-03"
+    }
+   ],
+   "issues": [
+    {
+     "rule": "support_height",
+     "views": [
+      "rue",
+      "aerienne",
+      "place"
+     ],
+     "detail": {
+      "y": 0.0,
+      "fix": {
+       "y": 0.02,
+       "kind": "set_height"
+      },
+      "support_top": 0.02
+     },
+     "message": "Banc enfoncé de 2 cm",
+     "severity": "major",
+     "entity_id": "bench-01",
+     "position_m": [
+      23.5,
+      0.52,
+      -4.0
+     ]
+    },
+    {
+     "rule": "support_height",
+     "views": [
+      "rue",
+      "aerienne",
+      "place"
+     ],
+     "detail": {
+      "y": 0.0,
+      "fix": {
+       "y": 0.02,
+       "kind": "set_height"
+      },
+      "support_top": 0.02
+     },
+     "message": "Banc enfoncé de 2 cm",
+     "severity": "major",
+     "entity_id": "bench-02",
+     "position_m": [
+      23.5,
+      0.52,
+      4.0
+     ]
+    },
+    {
+     "rule": "support_height",
+     "views": [
+      "rue",
+      "aerienne",
+      "place"
+     ],
+     "detail": {
+      "y": 0.0,
+      "fix": {
+       "y": 0.02,
+       "kind": "set_height"
+      },
+      "support_top": 0.02
+     },
+     "message": "Banc enfoncé de 2 cm",
+     "severity": "major",
+     "entity_id": "bench-03",
+     "position_m": [
+      19.5,
+      0.52,
+      0.0
+     ]
+    },
+    {
+     "rule": "support_height",
+     "views": [
+      "rue",
+      "aerienne",
+      "place"
+     ],
+     "detail": {
+      "y": 0.0,
+      "fix": {
+       "y": 0.02,
+       "kind": "set_height"
+      },
+      "support_top": 0.02
+     },
+     "message": "Corbeille enfoncé de 2 cm",
+     "severity": "major",
+     "entity_id": "bin-01",
+     "position_m": [
+      20.1,
+      0.52,
+      -3.2
+     ]
+    },
+    {
+     "rule": "support_height",
+     "views": [
+      "rue",
+      "aerienne",
+      "place"
+     ],
+     "detail": {
+      "y": 0.0,
+      "fix": {
+       "y": 0.02,
+       "kind": "set_height"
+      },
+      "support_top": 0.02
+     },
+     "message": "Corbeille enfoncé de 2 cm",
+     "severity": "major",
+     "entity_id": "bin-02",
+     "position_m": [
+      20.1,
+      0.52,
+      3.2
+     ]
+    },
+    {
+     "rule": "support_height",
+     "views": [
+      "rue",
+      "aerienne"
+     ],
+     "detail": {
+      "y": 0.0,
+      "fix": {
+       "y": 0.02,
+       "kind": "set_height"
+      },
+      "support_top": 0.02
+     },
+     "message": "Borne enfoncé de 2 cm",
+     "severity": "major",
+     "entity_id": "bollard-01",
+     "position_m": [
+      8.1,
+      0.52,
+      -3.0
+     ]
+    },
+    {
+     "rule": "support_height",
+     "views": [
+      "rue",
+      "aerienne"
+     ],
+     "detail": {
+      "y": 0.0,
+      "fix": {
+       "y": 0.02,
+       "kind": "set_height"
+      },
+      "support_top": 0.02
+     },
+     "message": "Borne enfoncé de 2 cm",
+     "severity": "major",
+     "entity_id": "bollard-02",
+     "position_m": [
+      8.1,
+      0.52,
+      -1.0
+     ]
+    },
+    {
+     "rule": "support_height",
+     "views": [
+      "rue",
+      "aerienne"
+     ],
+     "detail": {
+      "y": 0.0,
+      "fix": {
+       "y": 0.02,
+       "kind": "set_height"
+      },
+      "support_top": 0.02
+     },
+     "message": "Borne enfoncé de 2 cm",
+     "severity": "major",
+     "entity_id": "bollard-03",
+     "position_m": [
+      8.1,
+      0.52,
+      1.0
+     ]
+    },
+    {
+     "rule": "support_height",
+     "views": [
+      "rue",
+      "aerienne"
+     ],
+     "detail": {
+      "y": 0.0,
+      "fix": {
+       "y": 0.02,
+       "kind": "set_height"
+      },
+      "support_top": 0.02
+     },
+     "message": "Borne enfoncé de 2 cm",
+     "severity": "major",
+     "entity_id": "bollard-04",
+     "position_m": [
+      8.1,
+      0.52,
+      3.0
+     ]
+    },
+    {
+     "rule": "support_height",
+     "views": [
+      "rue"
+     ],
+     "detail": {
+      "y": 0.0,
+      "fix": {
+       "y": 0.15,
+       "kind": "set_height"
+      },
+      "support_top": 0.15
+     },
+     "message": "Lampadaire enfoncé de 15 cm",
+     "severity": "major",
+     "entity_id": "lamp-e-01",
+     "position_m": [
+      4.55,
+      0.65,
+      -36.0
+     ]
+    },
+    {
+     "rule": "support_height",
+     "views": [
+      "rue"
+     ],
+     "detail": {
+      "y": 0.0,
+      "fix": {
+       "y": 0.15,
+       "kind": "set_height"
+      },
+      "support_top": 0.15
+     },
+     "message": "Lampadaire enfoncé de 15 cm",
+     "severity": "major",
+     "entity_id": "lamp-e-02",
+     "position_m": [
+      4.55,
+      0.65,
+      -18.0
+     ]
+    },
+    {
+     "rule": "support_height",
+     "views": [
+      "rue",
+      "aerienne"
+     ],
+     "detail": {
+      "y": 0.0,
+      "fix": {
+       "y": 0.15,
+       "kind": "set_height"
+      },
+      "support_top": 0.15
+     },
+     "message": "Lampadaire enfoncé de 15 cm",
+     "severity": "major",
+     "entity_id": "lamp-e-03",
+     "position_m": [
+      4.55,
+      0.65,
+      4.5
+     ]
+    },
+    {
+     "rule": "support_height",
+     "views": [
+      "rue",
+      "aerienne"
+     ],
+     "detail": {
+      "y": 0.0,
+      "fix": {
+       "y": 0.15,
+       "kind": "set_height"
+      },
+      "support_top": 0.15
+     },
+     "message": "Lampadaire enfoncé de 15 cm",
+     "severity": "major",
+     "entity_id": "lamp-e-04",
+     "position_m": [
+      4.55,
+      0.65,
+      18.0
+     ]
+    },
+    {
+     "rule": "support_height",
+     "views": [
+      "aerienne"
+     ],
+     "detail": {
+      "y": 0.0,
+      "fix": {
+       "y": 0.15,
+       "kind": "set_height"
+      },
+      "support_top": 0.15
+     },
+     "message": "Lampadaire enfoncé de 15 cm",
+     "severity": "major",
+     "entity_id": "lamp-e-05",
+     "position_m": [
+      4.55,
+      0.65,
+      36.0
+     ]
+    },
+    {
+     "rule": "support_height",
+     "views": [
+      "rue"
+     ],
+     "detail": {
+      "y": 0.0,
+      "fix": {
+       "y": 0.15,
+       "kind": "set_height"
+      },
+      "support_top": 0.15
+     },
+     "message": "Lampadaire enfoncé de 15 cm",
+     "severity": "major",
+     "entity_id": "lamp-w-01",
+     "position_m": [
+      -4.55,
+      0.65,
+      -36.0
+     ]
+    },
+    {
+     "rule": "support_height",
+     "views": [
+      "rue"
+     ],
+     "detail": {
+      "y": 0.0,
+      "fix": {
+       "y": 0.15,
+       "kind": "set_height"
+      },
+      "support_top": 0.15
+     },
+     "message": "Lampadaire enfoncé de 15 cm",
+     "severity": "major",
+     "entity_id": "lamp-w-02",
+     "position_m": [
+      -4.55,
+      0.65,
+      -18.0
+     ]
+    },
+    {
+     "rule": "support_height",
+     "views": [
+      "rue"
+     ],
+     "detail": {
+      "y": 0.0,
+      "fix": {
+       "y": 0.15,
+       "kind": "set_height"
+      },
+      "support_top": 0.15
+     },
+     "message": "Lampadaire enfoncé de 15 cm",
+     "severity": "major",
+     "entity_id": "lamp-w-03",
+     "position_m": [
+      -4.55,
+      0.65,
+      4.5
+     ]
+    },
+    {
+     "rule": "support_height",
+     "views": [
+      "rue",
+      "aerienne"
+     ],
+     "detail": {
+      "y": 0.0,
+      "fix": {
+       "y": 0.15,
+       "kind": "set_height"
+      },
+      "support_top": 0.15
+     },
+     "message": "Lampadaire enfoncé de 15 cm",
+     "severity": "major",
+     "entity_id": "lamp-w-04",
+     "position_m": [
+      -4.55,
+      0.65,
+      18.0
+     ]
+    },
+    {
+     "rule": "support_height",
+     "views": [
+      "aerienne"
+     ],
+     "detail": {
+      "y": 0.0,
+      "fix": {
+       "y": 0.15,
+       "kind": "set_height"
+      },
+      "support_top": 0.15
+     },
+     "message": "Lampadaire enfoncé de 15 cm",
+     "severity": "major",
+     "entity_id": "lamp-w-05",
+     "position_m": [
+      -4.55,
+      0.65,
+      36.0
+     ]
+    },
+    {
+     "rule": "support_height",
+     "views": [
+      "rue",
+      "aerienne",
+      "place"
+     ],
+     "detail": {
+      "y": 0.0,
+      "fix": {
+       "y": 0.02,
+       "kind": "set_height"
+      },
+      "support_top": 0.02
+     },
+     "message": "Jardinière enfoncé de 2 cm",
+     "severity": "major",
+     "entity_id": "planter-01",
+     "position_m": [
+      28.0,
+      0.52,
+      -4.3
+     ]
+    },
+    {
+     "rule": "support_height",
+     "views": [
+      "rue",
+      "aerienne",
+      "place"
+     ],
+     "detail": {
+      "y": 0.0,
+      "fix": {
+       "y": 0.02,
+       "kind": "set_height"
+      },
+      "support_top": 0.02
+     },
+     "message": "Jardinière enfoncé de 2 cm",
+     "severity": "major",
+     "entity_id": "planter-02",
+     "position_m": [
+      28.0,
+      0.52,
+      4.3
+     ]
+    },
+    {
+     "rule": "support_height",
+     "views": [
+      "rue",
+      "aerienne",
+      "place"
+     ],
+     "detail": {
+      "y": 0.0,
+      "fix": {
+       "y": 0.02,
+       "kind": "set_height"
+      },
+      "support_top": 0.02
+     },
+     "message": "Terrasse du café enfoncé de 2 cm",
+     "severity": "major",
+     "entity_id": "terrace-01",
+     "position_m": [
+      25.9,
+      0.52,
+      -2.6
+     ]
+    },
+    {
+     "rule": "support_height",
+     "views": [
+      "rue",
+      "aerienne",
+      "place"
+     ],
+     "detail": {
+      "y": 0.0,
+      "fix": {
+       "y": 0.02,
+       "kind": "set_height"
+      },
+      "support_top": 0.02
+     },
+     "message": "Terrasse du café enfoncé de 2 cm",
+     "severity": "major",
+     "entity_id": "terrace-02",
+     "position_m": [
+      25.9,
+      0.52,
+      0.3
+     ]
+    },
+    {
+     "rule": "support_height",
+     "views": [
+      "rue",
+      "aerienne",
+      "place"
+     ],
+     "detail": {
+      "y": 0.0,
+      "fix": {
+       "y": 0.02,
+       "kind": "set_height"
+      },
+      "support_top": 0.02
+     },
+     "message": "Terrasse du café enfoncé de 2 cm",
+     "severity": "major",
+     "entity_id": "terrace-03",
+     "position_m": [
+      25.9,
+      0.52,
+      2.9
+     ]
+    },
+    {
+     "rule": "support_height",
+     "views": [
+      "rue"
+     ],
+     "detail": {
+      "y": 0.0,
+      "fix": {
+       "y": 0.15,
+       "kind": "set_height"
+      },
+      "support_top": 0.15
+     },
+     "message": "Platane enfoncé de 15 cm",
+     "severity": "major",
+     "entity_id": "tree-e-01",
+     "position_m": [
+      5.75,
+      0.65,
+      -39.5
+     ]
+    },
+    {
+     "rule": "support_height",
+     "views": [
+      "rue"
+     ],
+     "detail": {
+      "y": 0.0,
+      "fix": {
+       "y": 0.15,
+       "kind": "set_height"
+      },
+      "support_top": 0.15
+     },
+     "message": "Platane enfoncé de 15 cm",
+     "severity": "major",
+     "entity_id": "tree-e-02",
+     "position_m": [
+      5.75,
+      0.65,
+      -30.5
+     ]
+    },
+    {
+     "rule": "support_height",
+     "views": [
+      "rue"
+     ],
+     "detail": {
+      "y": 0.0,
+      "fix": {
+       "y": 0.15,
+       "kind": "set_height"
+      },
+      "support_top": 0.15
+     },
+     "message": "Platane enfoncé de 15 cm",
+     "severity": "major",
+     "entity_id": "tree-e-03",
+     "position_m": [
+      5.75,
+      0.65,
+      -21.5
+     ]
+    },
+    {
+     "rule": "support_height",
+     "views": [
+      "rue"
+     ],
+     "detail": {
+      "y": 0.0,
+      "fix": {
+       "y": 0.15,
+       "kind": "set_height"
+      },
+      "support_top": 0.15
+     },
+     "message": "Platane enfoncé de 15 cm",
+     "severity": "major",
+     "entity_id": "tree-e-04",
+     "position_m": [
+      5.75,
+      0.65,
+      -12.5
+     ]
+    },
+    {
+     "rule": "support_height",
+     "views": [
+      "rue",
+      "aerienne"
+     ],
+     "detail": {
+      "y": 0.0,
+      "fix": {
+       "y": 0.15,
+       "kind": "set_height"
+      },
+      "support_top": 0.15
+     },
+     "message": "Platane enfoncé de 15 cm",
+     "severity": "major",
+     "entity_id": "tree-e-05",
+     "position_m": [
+      5.75,
+      0.65,
+      -3.5
+     ]
+    },
+    {
+     "rule": "support_height",
+     "views": [
+      "rue",
+      "aerienne"
+     ],
+     "detail": {
+      "y": 0.0,
+      "fix": {
+       "y": 0.15,
+       "kind": "set_height"
+      },
+      "support_top": 0.15
+     },
+     "message": "Platane enfoncé de 15 cm",
+     "severity": "major",
+     "entity_id": "tree-e-06",
+     "position_m": [
+      5.75,
+      0.65,
+      5.5
+     ]
+    },
+    {
+     "rule": "support_height",
+     "views": [
+      "rue",
+      "aerienne"
+     ],
+     "detail": {
+      "y": 0.0,
+      "fix": {
+       "y": 0.15,
+       "kind": "set_height"
+      },
+      "support_top": 0.15
+     },
+     "message": "Platane enfoncé de 15 cm",
+     "severity": "major",
+     "entity_id": "tree-e-07",
+     "position_m": [
+      5.75,
+      0.65,
+      14.5
+     ]
+    },
+    {
+     "rule": "support_height",
+     "views": [
+      "rue",
+      "aerienne"
+     ],
+     "detail": {
+      "y": 0.0,
+      "fix": {
+       "y": 0.15,
+       "kind": "set_height"
+      },
+      "support_top": 0.15
+     },
+     "message": "Platane enfoncé de 15 cm",
+     "severity": "major",
+     "entity_id": "tree-e-08",
+     "position_m": [
+      5.75,
+      0.65,
+      23.5
+     ]
+    },
+    {
+     "rule": "support_height",
+     "views": [
+      "aerienne"
+     ],
+     "detail": {
+      "y": 0.0,
+      "fix": {
+       "y": 0.15,
+       "kind": "set_height"
+      },
+      "support_top": 0.15
+     },
+     "message": "Platane enfoncé de 15 cm",
+     "severity": "major",
+     "entity_id": "tree-e-09",
+     "position_m": [
+      5.75,
+      0.65,
+      32.5
+     ]
+    },
+    {
+     "rule": "support_height",
+     "views": [
+      "rue"
+     ],
+     "detail": {
+      "y": 0.0,
+      "fix": {
+       "y": 0.15,
+       "kind": "set_height"
+      },
+      "support_top": 0.15
+     },
+     "message": "Platane enfoncé de 15 cm",
+     "severity": "major",
+     "entity_id": "tree-w-01",
+     "position_m": [
+      -5.75,
+      0.65,
+      -39.5
+     ]
+    },
+    {
+     "rule": "support_height",
+     "views": [
+      "rue"
+     ],
+     "detail": {
+      "y": 0.0,
+      "fix": {
+       "y": 0.15,
+       "kind": "set_height"
+      },
+      "support_top": 0.15
+     },
+     "message": "Platane enfoncé de 15 cm",
+     "severity": "major",
+     "entity_id": "tree-w-02",
+     "position_m": [
+      -5.75,
+      0.65,
+      -30.5
+     ]
+    },
+    {
+     "rule": "support_height",
+     "views": [
+      "rue"
+     ],
+     "detail": {
+      "y": 0.0,
+      "fix": {
+       "y": 0.15,
+       "kind": "set_height"
+      },
+      "support_top": 0.15
+     },
+     "message": "Platane enfoncé de 15 cm",
+     "severity": "major",
+     "entity_id": "tree-w-03",
+     "position_m": [
+      -5.75,
+      0.65,
+      -21.5
+     ]
+    },
+    {
+     "rule": "support_height",
+     "views": [
+      "rue"
+     ],
+     "detail": {
+      "y": 0.0,
+      "fix": {
+       "y": 0.15,
+       "kind": "set_height"
+      },
+      "support_top": 0.15
+     },
+     "message": "Platane enfoncé de 15 cm",
+     "severity": "major",
+     "entity_id": "tree-w-04",
+     "position_m": [
+      -5.75,
+      0.65,
+      -12.5
+     ]
+    },
+    {
+     "rule": "support_height",
+     "views": [
+      "rue"
+     ],
+     "detail": {
+      "y": 0.0,
+      "fix": {
+       "y": 0.15,
+       "kind": "set_height"
+      },
+      "support_top": 0.15
+     },
+     "message": "Platane enfoncé de 15 cm",
+     "severity": "major",
+     "entity_id": "tree-w-05",
+     "position_m": [
+      -5.75,
+      0.65,
+      -3.5
+     ]
+    },
+    {
+     "rule": "support_height",
+     "views": [
+      "rue"
+     ],
+     "detail": {
+      "y": 0.0,
+      "fix": {
+       "y": 0.15,
+       "kind": "set_height"
+      },
+      "support_top": 0.15
+     },
+     "message": "Platane enfoncé de 15 cm",
+     "severity": "major",
+     "entity_id": "tree-w-06",
+     "position_m": [
+      -5.75,
+      0.65,
+      5.5
+     ]
+    },
+    {
+     "rule": "support_height",
+     "views": [
+      "rue",
+      "aerienne"
+     ],
+     "detail": {
+      "y": 0.0,
+      "fix": {
+       "y": 0.15,
+       "kind": "set_height"
+      },
+      "support_top": 0.15
+     },
+     "message": "Platane enfoncé de 15 cm",
+     "severity": "major",
+     "entity_id": "tree-w-07",
+     "position_m": [
+      -5.75,
+      0.65,
+      14.5
+     ]
+    },
+    {
+     "rule": "support_height",
+     "views": [
+      "rue",
+      "aerienne"
+     ],
+     "detail": {
+      "y": 0.0,
+      "fix": {
+       "y": 0.15,
+       "kind": "set_height"
+      },
+      "support_top": 0.15
+     },
+     "message": "Platane enfoncé de 15 cm",
+     "severity": "major",
+     "entity_id": "tree-w-08",
+     "position_m": [
+      -5.75,
+      0.65,
+      23.5
+     ]
+    },
+    {
+     "rule": "support_height",
+     "views": [
+      "aerienne"
+     ],
+     "detail": {
+      "y": 0.0,
+      "fix": {
+       "y": 0.15,
+       "kind": "set_height"
+      },
+      "support_top": 0.15
+     },
+     "message": "Platane enfoncé de 15 cm",
+     "severity": "major",
+     "entity_id": "tree-w-09",
+     "position_m": [
+      -5.75,
+      0.65,
+      32.5
+     ]
+    },
+    {
+     "rule": "crown_clearance",
+     "views": [
+      "rue"
+     ],
+     "detail": {
+      "fix": {
+       "kind": "move",
+       "position_m": [
+        5.75,
+        0.0,
+        -24.5
+       ]
+      },
+      "buildings": [
+       "building-004"
+      ]
+     },
+     "message": "houppier de tree-e-03 dans la façade de building-004",
+     "severity": "major",
+     "entity_id": "tree-e-03",
+     "position_m": [
+      5.75,
+      5.0,
+      -21.5
+     ]
+    },
+    {
+     "rule": "crown_clearance",
+     "views": [
+      "rue"
+     ],
+     "detail": {
+      "fix": {
+       "kind": "remove"
+      },
+      "buildings": [
+       "building-004"
+      ]
+     },
+     "message": "houppier de tree-e-04 dans la façade de building-004",
+     "severity": "major",
+     "entity_id": "tree-e-04",
+     "position_m": [
+      5.75,
+      5.0,
+      -12.5
+     ]
+    },
+    {
+     "rule": "crown_clearance",
+     "views": [
+      "rue",
+      "aerienne"
+     ],
+     "detail": {
+      "fix": {
+       "kind": "move",
+       "position_m": [
+        5.75,
+        0.0,
+        1.0
+       ]
+      },
+      "buildings": [
+       "building-005"
+      ]
+     },
+     "message": "houppier de tree-e-06 dans la façade de building-005",
+     "severity": "major",
+     "entity_id": "tree-e-06",
+     "position_m": [
+      5.75,
+      5.0,
+      5.5
+     ]
+    },
+    {
+     "rule": "crown_clearance",
+     "views": [
+      "rue",
+      "aerienne"
+     ],
+     "detail": {
+      "fix": {
+       "kind": "remove"
+      },
+      "buildings": [
+       "building-005"
+      ]
+     },
+     "message": "houppier de tree-e-07 dans la façade de building-005",
+     "severity": "major",
+     "entity_id": "tree-e-07",
+     "position_m": [
+      5.75,
+      5.0,
+      14.5
+     ]
+    },
+    {
+     "rule": "crown_clearance",
+     "views": [
+      "rue"
+     ],
+     "detail": {
+      "fix": {
+       "kind": "move",
+       "position_m": [
+        -5.75,
+        0.0,
+        -35.0
+       ]
+      },
+      "buildings": [
+       "building-001"
+      ]
+     },
+     "message": "houppier de tree-w-02 dans la façade de building-001",
+     "severity": "major",
+     "entity_id": "tree-w-02",
+     "position_m": [
+      -5.75,
+      5.0,
+      -30.5
+     ]
+    },
+    {
+     "rule": "crown_clearance",
+     "views": [
+      "rue"
+     ],
+     "detail": {
+      "fix": {
+       "kind": "move",
+       "asset_ref": "small-tree-19775d5e@1.0.0",
+       "position_m": [
+        -5.75,
+        0.0,
+        -17.0
+       ]
+      },
+      "buildings": [
+       "building-001"
+      ]
+     },
+     "message": "houppier de tree-w-03 dans la façade de building-001",
+     "severity": "major",
+     "entity_id": "tree-w-03",
+     "position_m": [
+      -5.75,
+      5.0,
+      -21.5
+     ]
+    },
+    {
+     "rule": "crown_clearance",
+     "views": [
+      "rue",
+      "facade"
+     ],
+     "detail": {
+      "fix": {
+       "kind": "swap",
+       "species": "small-tree",
+       "asset_ref": "small-tree-19775d5e@1.0.0"
+      },
+      "buildings": [
+       "building-002"
+      ]
+     },
+     "message": "houppier de tree-w-04 dans la façade de building-002",
+     "severity": "major",
+     "entity_id": "tree-w-04",
+     "position_m": [
+      -5.75,
+      5.0,
+      -12.5
+     ]
+    },
+    {
+     "rule": "crown_clearance",
+     "views": [
+      "rue",
+      "facade"
+     ],
+     "detail": {
+      "fix": {
+       "kind": "remove"
+      },
+      "buildings": [
+       "building-002"
+      ]
+     },
+     "message": "houppier de tree-w-05 dans la façade de building-002",
+     "severity": "major",
+     "entity_id": "tree-w-05",
+     "position_m": [
+      -5.75,
+      5.0,
+      -3.5
+     ]
+    },
+    {
+     "rule": "crown_clearance",
+     "views": [
+      "rue",
+      "aerienne"
+     ],
+     "detail": {
+      "fix": {
+       "kind": "move",
+       "position_m": [
+        -5.75,
+        0.0,
+        10.0
+       ]
+      },
+      "buildings": [
+       "building-002"
+      ]
+     },
+     "message": "houppier de tree-w-06 dans la façade de building-002",
+     "severity": "major",
+     "entity_id": "tree-w-06",
+     "position_m": [
+      -5.75,
+      5.0,
+      5.5
+     ]
+    },
+    {
+     "rule": "crown_clearance",
+     "views": [
+      "rue",
+      "aerienne"
+     ],
+     "detail": {
+      "fix": {
+       "kind": "remove"
+      },
+      "buildings": [
+       "building-003"
+      ]
+     },
+     "message": "houppier de tree-w-08 dans la façade de building-003",
+     "severity": "major",
+     "entity_id": "tree-w-08",
+     "position_m": [
+      -5.75,
+      5.0,
+      23.5
+     ]
+    },
+    {
+     "rule": "crown_clearance",
+     "views": [
+      "aerienne"
+     ],
+     "detail": {
+      "fix": {
+       "kind": "swap",
+       "species": "small-tree",
+       "asset_ref": "small-tree-19775d5e@1.0.0"
+      },
+      "buildings": [
+       "building-003"
+      ]
+     },
+     "message": "houppier de tree-w-09 dans la façade de building-003",
+     "severity": "major",
+     "entity_id": "tree-w-09",
+     "position_m": [
+      -5.75,
+      5.0,
+      32.5
+     ]
+    },
+    {
+     "rule": "door_clearance",
+     "views": [
+      "rue",
+      "aerienne",
+      "place"
+     ],
+     "detail": {
+      "fix": {
+       "kind": "move",
+       "position_m": [
+        25.9,
+        0.0,
+        2.3
+       ]
+      },
+      "hits": [],
+      "doors": [
+       "cafe-door"
+      ]
+     },
+     "message": "Terrasse du café devant la porte de cafe-door",
+     "severity": "critical",
+     "entity_id": "terrace-02",
+     "position_m": [
+      25.9,
+      0.8,
+      0.3
+     ]
+    },
+    {
+     "rule": "overlap",
+     "views": [
+      "rue",
+      "aerienne",
+      "place"
+     ],
+     "detail": {
+      "fix": {
+       "kind": "move",
+       "position_m": [
+        25.9,
+        0.0,
+        4.9
+       ]
+      },
+      "hits": [
+       "terrace-02"
+      ],
+      "doors": []
+     },
+     "message": "Terrasse du café en collision avec terrace-02",
+     "severity": "major",
+     "entity_id": "terrace-03",
+     "position_m": [
+      25.9,
+      0.8,
+      2.9
+     ]
+    },
+    {
+     "rule": "door_clearance",
+     "views": [
+      "rue"
+     ],
+     "detail": {
+      "fix": {
+       "kind": "move",
+       "position_m": [
+        5.75,
+        0.0,
+        -11.5
+       ]
+      },
+      "hits": [],
+      "doors": [
+       "building-004"
+      ]
+     },
+     "message": "Platane devant la porte de building-004",
+     "severity": "critical",
+     "entity_id": "tree-e-04",
+     "position_m": [
+      5.75,
+      0.8,
+      -12.5
+     ]
+    },
+    {
+     "rule": "door_clearance",
+     "views": [
+      "rue",
+      "aerienne"
+     ],
+     "detail": {
+      "fix": {
+       "kind": "move",
+       "position_m": [
+        5.75,
+        0.0,
+        15.5
+       ]
+      },
+      "hits": [],
+      "doors": [
+       "building-005"
+      ]
+     },
+     "message": "Platane devant la porte de building-005",
+     "severity": "critical",
+     "entity_id": "tree-e-07",
+     "position_m": [
+      5.75,
+      0.8,
+      14.5
+     ]
+    },
+    {
+     "rule": "door_clearance",
+     "views": [
+      "rue",
+      "facade"
+     ],
+     "detail": {
+      "fix": {
+       "kind": "move",
+       "position_m": [
+        -5.75,
+        0.0,
+        -4.5
+       ]
+      },
+      "hits": [],
+      "doors": [
+       "building-002"
+      ]
+     },
+     "message": "Platane devant la porte de building-002",
+     "severity": "critical",
+     "entity_id": "tree-w-05",
+     "position_m": [
+      -5.75,
+      0.8,
+      -3.5
+     ]
+    },
+    {
+     "rule": "door_clearance",
+     "views": [
+      "rue",
+      "aerienne"
+     ],
+     "detail": {
+      "fix": {
+       "kind": "move",
+       "position_m": [
+        -5.75,
+        0.0,
+        22.5
+       ]
+      },
+      "hits": [],
+      "doors": [
+       "building-003"
+      ]
+     },
+     "message": "Platane devant la porte de building-003",
+     "severity": "critical",
+     "entity_id": "tree-w-08",
+     "position_m": [
+      -5.75,
+      0.8,
+      23.5
+     ]
+    }
+   ]
+  },
+  {
+   "iteration": 2,
+   "score": 0,
+   "by_rule": {},
+   "kept": null,
+   "best": null,
+   "fixes": [],
+   "issues": []
+  },
+  {
+   "iteration": 3,
+   "score": 0,
+   "by_rule": {},
+   "kept": "current",
+   "best": {
+    "score": 0,
+    "issues": 0,
+    "iteration": 3,
+    "revision_id": "e92a4af4-753d-4d54-ac91-e4b96af62567"
+   },
+   "fixes": [],
+   "issues": []
+  }
+ ]
+}

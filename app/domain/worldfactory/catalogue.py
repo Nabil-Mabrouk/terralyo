@@ -116,6 +116,54 @@ async def publish(db: AsyncSession, tenant_id: str, *, asset_ref: str, data: byt
     return record
 
 
+async def publish_stored(db: AsyncSession, tenant_id: str, *, asset_ref: str, runtime: dict,
+                         extra_files: list[dict], category: str, tags: list[str],
+                         manifest: dict, cache_key: str) -> AssetVersion:
+    """Publish a version whose bytes are already in the CAS (uploaded by a worker).
+
+    `runtime` / `extra_files`: {"sha256", "size_bytes", "media_type"[, "role"]}.
+    Every blob must exist; the manifest lists the runtime file first, then the
+    editable source and the preview. Idempotent like `publish`. Commits.
+    """
+    from app.domain.worldfactory.models import Blob
+
+    asset_id, version = split_ref(asset_ref)
+    for item in [runtime, *extra_files]:
+        blob = await db.get(Blob, item["sha256"])
+        if blob is None or blob.size_bytes != item["size_bytes"]:
+            raise unprocessable("blob_missing", f"{asset_ref}: {item['sha256'][:12]} not stored")
+    files = [{"role": "runtime", "sha256": runtime["sha256"], "size_bytes": runtime["size_bytes"],
+              "media_type": runtime["media_type"]}]
+    files += [{"role": f["role"], "sha256": f["sha256"], "size_bytes": f["size_bytes"],
+               "media_type": f["media_type"]} for f in extra_files]
+    full_manifest = {**manifest, "asset_id": asset_id, "version": version, "category": category,
+                     "tags": sorted(tags), "files": files}
+    manifest_hash = protocol.canonical_hash(full_manifest)
+    existing = await resolve(db, tenant_id, asset_ref)
+    if existing is not None:
+        if existing.cache_key != cache_key:
+            raise conflict("version_immutable",
+                           f"generator inputs changed for {asset_ref}; bump the version",
+                           {"asset_ref": asset_ref})
+        return existing  # same inputs: the first published result stays the version
+    asset = await _get_or_create_asset(db, tenant_id, asset_id, category, sorted(tags))
+    record = AssetVersion(tenant_id=tenant_id, asset_pk=asset.id, version=version,
+                          manifest=full_manifest, manifest_hash=manifest_hash,
+                          sha256=runtime["sha256"], media_type=runtime["media_type"],
+                          size_bytes=runtime["size_bytes"], cache_key=cache_key,
+                          status="validated")
+    db.add(record)
+    try:
+        await db.commit()
+    except IntegrityError:
+        await db.rollback()
+        existing = await resolve(db, tenant_id, asset_ref)
+        if existing is None:
+            raise
+        return existing
+    return record
+
+
 def _same_or_conflict(existing: AssetVersion, asset_ref: str, sha: str,
                       manifest_hash: str) -> AssetVersion:
     if existing.sha256 == sha and existing.manifest_hash == manifest_hash:
