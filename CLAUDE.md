@@ -8,3 +8,13 @@ fleet dashboard), et les vérifications à faire avant de commit/push.
 
 Pour les points d'extension des modules actifs sur ce projet, voir
 [`MODULES.md`](MODULES.md).
+
+## Reprendre le développement (World Factory)
+
+Le produit terralyo est la plateforme « World Factory » : spécification dans
+[`docs/world-factory/`](docs/world-factory/). Pour reprendre le travail, lire
+dans cet ordre :
+[`docs/world-factory/development/DEV-SETUP.md`](docs/world-factory/development/DEV-SETUP.md)
+(environnement local, tests, Blender, agent, déploiement), puis
+[`STATUS.md`](docs/world-factory/development/STATUS.md) et
+[`BACKLOG.md`](docs/world-factory/development/BACKLOG.md).
