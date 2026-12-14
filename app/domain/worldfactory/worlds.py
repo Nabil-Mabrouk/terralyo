@@ -210,6 +210,7 @@ async def _create_address_world(db: AsyncSession, ctx: WFContext, body: dict,
         created_by=ctx.user_id, aoi=area,
         brief={
             "interpreted": False,
+            "style": body.get("style") or "stylized",
             "summary": (f"Lieu réel : carré de {area['size_m']:g} m autour du point choisi "
                         f"(rayon {area['radius_m']:g} m + marge {area['margin_m']:g} m). "
                         "Relief, voies et bâtiments mesurés par l'IGN."),

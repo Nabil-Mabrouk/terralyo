@@ -37,11 +37,12 @@ async def test_real_address_world_from_ign(client):
     candidate = geocoded.json()["candidates"][0]
     assert candidate["covered"] and expect in candidate["label"]
     radius = float(os.environ.get("WF_GEO_LIVE_RADIUS", "50"))
+    style = os.environ.get("WF_GEO_LIVE_STYLE", "stylized")
 
     response = await client.post("/api/wf/v1/worlds", headers={
         **headers, "Idempotency-Key": str(uuid.uuid4())}, json={
         "mode": "address", "radius_m": radius, "name": candidate["label"],
-        "location": candidate["location"],
+        "location": candidate["location"], "style": style,
         "budget": {"mode": "LOCAL_ONLY", "currency": "USD", "maximum": "0"}})
     assert response.status_code == 202, response.text
     ids = response.json()
@@ -75,8 +76,10 @@ async def test_real_address_world_from_ign(client):
         return out
 
     terrain = next(e for e in entities if e["entity_id"] == "terrain")["components"]["terrain"]
-    # Ground: the real aerial photograph (BD ORTHO), a JPEG of 20 cm pixels.
-    assert terrain["imagery"] == "BD ORTHO 20 cm", scene["provenance"]["unavailable"]
+    # Ground: the real aerial photograph (BD ORTHO), a JPEG of 20 cm pixels, drawn as
+    # is (photo) or used to find the lawns of the stylised ground.
+    assert terrain["imagery"] == ("sol stylisé" if style == "stylized" else "BD ORTHO 20 cm"), \
+        scene["provenance"]["unavailable"]
     ortho = next(a for a in acquisitions if a.source_id == "ign-bdortho")
     assert ortho.media_type == "image/jpeg" and ortho.size_bytes > 10_000
     summary = {
@@ -90,7 +93,8 @@ async def test_real_address_world_from_ign(client):
         "roof_height": classes(buildings, "roof_height_m"),
         "wall_material": classes(buildings, "wall_material"),
         "roof_material": classes(buildings, "roof_material"),
-        "detail": tasks["detail"].result["stats"],
+        "style": style, "detail": tasks["detail"].result["stats"],
+        "trees": (tasks["vegetation"].result or {}).get("stats"),
         "spawn": next(e for e in entities if e["entity_id"] == "spawn-point")["transform"],
         "attribution": scene["provenance"]["attribution"],
         "acquisitions": [{"source_id": a.source_id, "dataset": a.dataset,

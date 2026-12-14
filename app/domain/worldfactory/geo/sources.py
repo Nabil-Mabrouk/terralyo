@@ -71,6 +71,16 @@ SOURCES: dict[str, Source] = {s.source_id: s for s in (
         note="Plus mis à jour depuis 2024 ; zones ZICAD sans donnée (-99999).",
     ),
     Source(
+        source_id="ign-lidarhd",
+        name="LiDAR HD® — modèle numérique de hauteur (WMS-Raster Géoplateforme)",
+        licensor="IGN",
+        dataset="LiDAR HD® MNH 50 cm (couche IGNF_LIDAR-HD_MNH)",
+        license_ref=LICENCE_OUVERTE_2, license_url=LICENCE_URL,
+        dataset_url="https://www.data.gouv.fr/datasets/nuages-de-points-lidar-hd",
+        provider_rate_limit_per_s=10,
+        note="Hauteur au-dessus du sol tous les 50 cm ; couverture nationale en cours.",
+    ),
+    Source(
         source_id="ign-bdortho",
         name="BD ORTHO® (WMS-Raster Géoplateforme)",
         licensor="IGN",

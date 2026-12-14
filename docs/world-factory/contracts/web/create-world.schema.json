@@ -45,6 +45,13 @@
       "minimum": 10,
       "maximum": 200
     },
+    "style": {
+      "description": "Rendu d'un lieu réel : stylisé (jeu, tracé mesuré) ou photo aérienne.",
+      "enum": [
+        "stylized",
+        "photo"
+      ]
+    },
     "budget": {
       "type": "object",
       "properties": {

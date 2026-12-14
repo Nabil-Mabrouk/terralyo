@@ -430,12 +430,33 @@ def _photo_jpeg() -> bytes:
     from PIL import Image as _Image, ImageDraw as _Draw
     image = _Image.new("RGB", (600, 600), (92, 90, 86))
     _Draw.Draw(image).rectangle((380, 120, 500, 220), fill=(170, 90, 60))
+    _Draw.Draw(image).rectangle((40, 420, 200, 560), fill=(70, 140, 55))  # a lawn
     out = _io.BytesIO()
     image.save(out, format="JPEG", quality=80)
     return out.getvalue()
 
 
 FAKE_JPEG = _photo_jpeg()
+
+# Canopy (height above ground) of the fixture: three trees, a mast, and building 1.
+FIXTURE_TREES = [(-50.0, -20.0, 10.0, 3.0), (35.0, -35.0, 12.0, 3.5), (0.0, 35.0, 8.0, 2.5)]
+
+
+def canopy_bil(params) -> bytes:
+    import numpy as _np
+    min_e, min_n, max_e, max_n = (float(v) for v in params["BBOX"].split(","))
+    width, height = int(params["WIDTH"]), int(params["HEIGHT"])
+    res = (max_e - min_e) / width
+    cols = min_e + (_np.arange(width) + 0.5) * res - E0
+    rows = max_n - (_np.arange(height) + 0.5) * res - N0
+    ee, nn = _np.meshgrid(cols, rows)
+    h = _np.zeros((height, width), dtype="<f4")
+    for e, n, top, radius in FIXTURE_TREES:
+        d2 = ((ee - e) ** 2 + (nn - n) ** 2) / radius ** 2
+        h = _np.maximum(h, _np.where(d2 < 1, top * (1 - d2), 0))
+    h[(_np.abs(ee + 10) < 0.5) & (_np.abs(nn + 45) < 0.5)] = 20.0  # a mast: 1 m², no crown
+    h[(ee > 20) & (ee < 32) & (nn > 15) & (nn < 25)] = 16.0  # building 1's roof
+    return h.astype("<f4").tobytes()
 
 
 class SyntheticIGN:
@@ -446,6 +467,7 @@ class SyntheticIGN:
         self.fail: dict[str, int] = {}  # path prefix -> HTTP status to return
         self.nodata = True
         self.ortho: httpx.Response | None = None  # replaces the aerial image answer
+        self.canopy: httpx.Response | None = None  # replaces the LiDAR heights answer
 
     def handler(self, request: httpx.Request) -> httpx.Response:
         self.requests.append(request)
@@ -463,6 +485,10 @@ class SyntheticIGN:
                 nodata = self.nodata and e - E0 > 55 and n - N0 > 55
                 out.append(-99999.0 if nodata else round(ground(e, n), 2))
             return httpx.Response(200, json={"elevations": out})
+        if path == "/wms-r/wms" and params["LAYERS"].startswith("IGNF_LIDAR-HD_MNH"):
+            assert params["FORMAT"] == "image/x-bil;bits=32" and params["CRS"] == "EPSG:2154"
+            return self.canopy or httpx.Response(200, content=canopy_bil(params),
+                                                 headers={"content-type": "image/x-bil"})
         if path == "/wms-r/wms":
             assert params["CRS"] == "EPSG:2154" and params["REQUEST"] == "GetMap"
             assert params["LAYERS"] == "HR.ORTHOIMAGERY.ORTHOPHOTOS"
@@ -495,7 +521,7 @@ async def _no_pace(source_id):
 
 
 ADDRESS_BODY = {
-    "mode": "address", "radius_m": 50, "name": "Place du Capitole (fixture)",
+    "mode": "address", "radius_m": 50, "name": "Place du Capitole (fixture)", "style": "photo",
     "location": {"longitude": CAPITOLE["lon"], "latitude": CAPITOLE["lat"],
                  "source_id": "ign-geocodage"},
     "budget": {"mode": "LOCAL_ONLY", "currency": "USD", "maximum": "0"},
@@ -611,8 +637,8 @@ async def test_address_world_from_offline_fixture(client, ign):
     world = scene["provenance"]
     assert world["mode"] == "real_address" and world["aoi"]["origin"]["h"] == terrain[
         "components"]["terrain"]["h0_m"]
-    assert sorted(s["layer"] for s in world["sources"]) == ["buildings", "ortho", "relief",
-                                                            "roads"]
+    assert sorted(s["layer"] for s in world["sources"]) == ["buildings", "canopy", "ortho",
+                                                            "relief", "roads"]
     assert world["ground_imagery"] == "observed" and world["unavailable"] == []
     assert all(s["license_ref"] == "etalab-2.0" for s in world["sources"])
     # One line per dataset, with its latest update (roads 2026-02-02 < buildings 2026-03-02).
@@ -621,7 +647,17 @@ async def test_address_world_from_offline_fixture(client, ign):
         "IGN — BD TOPO®, mise à jour : 2026-03-02 (Licence Ouverte 2.0)",
         "IGN — BD ORTHO® 20 cm (couche HR.ORTHOIMAGERY.ORTHOPHOTOS), date de mise à jour "
         "non communiquée (Licence Ouverte 2.0)",
+        "IGN — LiDAR HD® MNH 50 cm (couche IGNF_LIDAR-HD_MNH), date de mise à jour non "
+        "communiquée (Licence Ouverte 2.0)",
     ]
+    # Trees: the three crowns of the LiDAR fixture; the mast and the roof are not trees.
+    vegetation = entities["vegetation"]
+    assert vegetation["components"]["vegetation"]["trees"] == 3
+    assert vegetation["components"]["collision"] == {"shape": "none"}
+    assert provenance_of(vegetation, "height_m")["source_id"] == "ign-lidarhd"
+    assert provenance_of(vegetation, "shape")["classification"] == "estimated"
+    stats_ = tasks["vegetation"].result["stats"]
+    assert stats_["rejected_small"] >= 1
     assert world["classification_counts"]["buildings.height.observed"] == 3
 
     # Detail (D032): measured roof height, land-registry materials, blind party walls.
@@ -664,7 +700,7 @@ async def test_address_world_from_offline_fixture(client, ign):
     # Raw data is cached and readable through the world (ACL).
     async with SessionLocal() as db:
         records = (await db.execute(select(GeoAcquisition))).scalars().all()
-    assert len(records) == 4
+    assert len(records) == 5
     for record in records:
         raw = await client.get(f"/api/wf/v1/blobs/{record.sha256}", headers=headers)
         assert raw.status_code == 200
@@ -680,7 +716,7 @@ async def test_same_place_twice_downloads_once(client, ign):
     assert len(ign.requests) == first  # every acquisition reused from the cache
     tasks = await run_tasks(ids["run_id"])
     assert all(tasks[k].result["reused"] for k in ("fetch_relief", "fetch_buildings",
-                                                   "fetch_roads", "fetch_ortho"))
+                                                   "fetch_roads", "fetch_ortho", "fetch_canopy"))
     assert all(t.status == "succeeded" for t in tasks.values())
 
 
@@ -702,11 +738,120 @@ async def test_relief_unavailable_falls_back_to_flat_and_says_so(client, ign):
                for eid, e in by_id(scene).items() if eid.startswith("bati-"))
 
 
+async def test_stylized_place_draws_the_measured_layout_in_the_game_palette(client, ign):
+    _, headers = await make_user("geo@example.com")
+    body = {**ADDRESS_BODY, "style": "stylized"}
+    ids = await create_address_world(client, headers, body)
+    tasks = await run_tasks(ids["run_id"])
+    assert all(t.status == "succeeded" for t in tasks.values()), \
+        {k: (t.status, t.error) for k, t in tasks.items()}
+    scene = await get_snapshot(client, headers, ids)
+    entities = by_id(scene)
+    terrain = entities["terrain"]
+    assert terrain["components"]["terrain"]["style"] == "stylized"
+    ground_ = provenance_of(terrain, "ground_appearance")
+    assert ground_["classification"] == "derived" and "pelouses" in ground_["method"]
+    stats = tasks["terrain"].result["ground"]
+    assert stats["road"] > 3 and stats["grass"] > 1 and stats["curb"] > 0
+    document = parse_glb((await client.get(
+        f"/api/wf/v1/blobs/{scene['assets'][terrain['asset_ref']]['sha256']}",
+        headers=headers)).content)
+    assert document["images"][0]["mimeType"] == "image/png"
+    assert document["materials"][0]["name"] == "geo-ground-stylized"
+    # Roads: opaque, exactly the colour painted under them; roofs are not photographs.
+    road = entities["voie-000000000001"]
+    road_doc = parse_glb((await client.get(
+        f"/api/wf/v1/blobs/{scene['assets'][road['asset_ref']]['sha256']}",
+        headers=headers)).content)
+    assert road_doc["materials"][0]["name"] == "geo-road-stylized"
+    assert "alphaMode" not in road_doc["materials"][0]
+    assert not any(e["components"].get("detail", {}).get("roof_photo")
+                   for e in entities.values())
+    world = scene["provenance"]
+    assert world["render_style"] == "stylized" and world["ground_imagery"] == "stylized"
+    # Facades: kit pieces from the Blender-built kit, game palette, layout announced fictional.
+    dressed = [e for e in entities.values() if e["components"].get("detail")
+               and not e["components"]["detail"]["simplified"]]
+    assert dressed
+    kinds: set[str] = set()
+    for entity in dressed:
+        assert entity["components"]["detail"]["roof_style"] in (
+            "tuiles", "ardoises", "zinc", "toit plat")
+        assert "kit Blender" in provenance_of(entity, "facade")["method"]
+        assert provenance_of(entity, "roof_appearance")["classification"] in (
+            "derived", "fictional")
+        doc = parse_glb((await client.get(
+            f"/api/wf/v1/blobs/{scene['assets'][entity['asset_ref']]['sha256']}",
+            headers=headers)).content)
+        names = {m["name"] for m in doc["materials"]}
+        assert {"geo-wall-stylized", "geo-roof-stylized"} <= names
+        assert "images" not in doc and "wf/glass" not in names
+        kinds |= names
+    assert {"kit/frame", "kit/glass", "kit/cornice"} <= kinds
+    assert tasks["detail"].result["stats"]["roof_style"]
+
+
+def test_facade_kit_pieces_face_out_of_the_wall():
+    from app.domain.worldfactory.geo import facade
+    kit = facade.load_kit()
+    assert {"window", "window-shutters", "window-rail", "door", "shop", "cornice",
+            "string-course"} <= set(kit.pieces)
+    look = facade.look("batiment.1", "4", 6_280_000, 3)
+    assert look.region == "sud" and look.wall in facade.WALL_CODES["4"]
+    # Wall along +x (a=(0,0) -> b=(9,0)): outward normal is -z in the building frame.
+    assembly = facade.Assembly(kit, look)
+    assert facade.dress_wall(assembly, (0.0, 0.0), (9.0, 0.0), 0.0, 9.0, 3, True, False, 3.0)
+    assert assembly.pieces["shop"] == 3 and assembly.pieces["cornice"] == 1
+    for part in assembly.parts():
+        zs = part.positions[2::3]
+        assert max(zs) <= 1e-3 and min(zs) > -1.2, part.name  # in front of the wall only
+        # Front faces point outwards: winding agrees with the stored normals.
+        p, n = part.positions, part.normals
+        for i in range(0, len(part.indices), 3):
+            a, b, c = (part.indices[i + k] for k in range(3))
+            u = [p[3 * b + k] - p[3 * a + k] for k in range(3)]
+            v = [p[3 * c + k] - p[3 * a + k] for k in range(3)]
+            cross = (u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2],
+                     u[0] * v[1] - u[1] * v[0])
+            dot = sum(cross[k] * (n[3 * a + k] + n[3 * b + k] + n[3 * c + k]) for k in range(3))
+            assert dot >= -1e-6, part.name
+    assert facade.roof_class((190, 100, 70)) == "tuiles"
+    assert facade.roof_class((70, 75, 85)) == "ardoises"
+
+
+async def test_lidar_unavailable_gives_no_trees_and_says_so(client, ign):
+    _, headers = await make_user("geo@example.com")
+    ign.canopy = httpx.Response(200, content=b"<ServiceExceptionReport/>",
+                                headers={"content-type": "text/xml"})
+    ids = await create_address_world(client, headers)
+    tasks = await run_tasks(ids["run_id"])
+    assert all(t.status == "succeeded" for t in tasks.values()), \
+        {k: (t.status, t.error) for k, t in tasks.items()}
+    assert tasks["vegetation"].result["empty"] is True
+    scene = await get_snapshot(client, headers, ids)
+    assert "vegetation" not in by_id(scene)
+    [missing] = scene["provenance"]["unavailable"]
+    assert missing["layer"] == "canopy" and "raster de hauteurs invalide" in missing["reason"]
+
+
+def test_stylized_ground_texture_classes():
+    from shapely.geometry import box as box_
+
+    from app.domain.worldfactory.geo import stylize
+    png, stats = stylize.ground_texture((0.0, 0.0, 40.0, 40.0),
+                                        [(box_(0, 15, 40, 25), False), (box_(5, 0, 7, 40), True)],
+                                        None)
+    assert png[:8] == b"\x89PNG\r\n\x1a\n"
+    assert stats["grass"] == 0.0  # no photograph: no lawn guessed
+    assert 20 < stats["road"] + stats["curb"] < 30 and 3 < stats["path"] < 6
+    assert stylize.srgb_to_linear((255, 255, 255)) == (1.0, 1.0, 1.0)
+
+
 @pytest.mark.parametrize("failure", ["http", "xml"])
 async def test_aerial_photo_unavailable_gives_plain_ground_and_says_so(client, ign, failure):
     _, headers = await make_user("geo@example.com")
     if failure == "http":
-        ign.fail["/wms-r/"] = 400  # not retryable
+        ign.ortho = httpx.Response(400)  # not retryable (the LiDAR heights still answer)
     else:  # a WMS error document served with HTTP 200
         ign.ortho = httpx.Response(200, content=b"<ServiceExceptionReport/>",
                                    headers={"content-type": "text/xml"})

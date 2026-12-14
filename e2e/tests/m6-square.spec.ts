@@ -23,6 +23,7 @@ test("a square is centred on its geometry with a radius that holds it", async ({
   await expect(candidate).toContainText("Centre de la place d'après sa géométrie BD TOPO et son rond-point");
   await candidate.locator("input").check();
   await expect(page.locator(".wf-radius")).toContainText("m proposés pour cette place");
+  await expect(page.getByTestId("wf-place-style").getByLabel(/Stylisé/)).toBeChecked();
   await page.screenshot({ path: `${EVIDENCE}/square-chosen.png` });
   await page.getByRole("button", { name: "Construire ce lieu" }).click();
   await page.waitForURL(/\/studio\/[0-9a-f-]{36}$/);
@@ -31,4 +32,15 @@ test("a square is centred on its geometry with a radius that holds it", async ({
   await expect(page.getByTestId("wf-viewport")).toHaveAttribute("data-entity-count", /^[1-9][0-9]+$/);
   await page.waitForTimeout(3000);
   await page.screenshot({ path: `${EVIDENCE}/etoile-live.png` });
+  await page.locator(".wf-tree button", { hasText: "Relief réel" }).click();
+  await expect(page.getByTestId("wf-inspector")).toContainText("stylisé (tracé mesuré");
+
+  // Street level: facades from the Blender kit, LiDAR trees, stylised ground.
+  await page.getByTestId("wf-play-button").click();
+  const play = page.getByTestId("wf-play");
+  await expect(play).toHaveAttribute("data-phase", "ready", { timeout: 60_000 });
+  await page.getByTestId("wf-play-start").click();
+  await expect(play).toHaveAttribute("data-phase", "playing");
+  await page.waitForTimeout(2500);
+  await page.screenshot({ path: `${EVIDENCE}/etoile-street.png` });
 });

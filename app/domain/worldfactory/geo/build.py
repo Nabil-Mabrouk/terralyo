@@ -23,6 +23,7 @@ from shapely.ops import nearest_points, unary_union
 from shapely.strtree import STRtree
 
 from app.domain.worldfactory.generators.glb import Material, MeshPart, encode_glb
+from app.domain.worldfactory.geo import stylize
 from app.domain.worldfactory.geo.acquire import NODATA
 
 GENERATOR_ID = "terralyo.geo"
@@ -63,9 +64,18 @@ PATH_OVER_IMAGERY = Material((0.55, 0.50, 0.42, 0.22), roughness=0.95,
                              name="geo-path-veil", alpha_mode="BLEND")
 
 
-def ortho_material(image: bytes) -> Material:
-    """Ground draped with the aerial photograph (IGN BD ORTHO), unaltered colours."""
-    return Material((1.0, 1.0, 1.0, 1.0), roughness=1.0, name="geo-ground-ortho", texture=image)
+def ortho_material(image: bytes, mime: str = "image/jpeg",
+                   name: str = "geo-ground-ortho") -> Material:
+    """Ground draped with an image covering the area (aerial photograph or stylised map)."""
+    return Material((1.0, 1.0, 1.0, 1.0), roughness=1.0, name=name, texture=image,
+                    texture_mime=mime)
+
+
+def stylized_road_material(path: bool) -> Material:
+    """Opaque, in the exact colour the stylised ground paints under it (seamless)."""
+    r, g, b = stylize.srgb_to_linear(stylize.PATH if path else stylize.ROAD)
+    return Material((r, g, b, 1.0), roughness=0.9,
+                    name="geo-path-stylized" if path else "geo-road-stylized")
 
 
 class BuildError(ValueError):
@@ -175,7 +185,8 @@ def make_terrain(area: dict, relief: dict | None, fallback_h0: float | None = No
 
 
 def terrain_glb(terrain: Terrain, ortho: bytes | None = None,
-                ortho_bbox: list[float] | None = None) -> bytes:
+                ortho_bbox: list[float] | None = None, mime: str = "image/jpeg",
+                material_name: str = "geo-ground-ortho") -> bytes:
     """Terrain mesh; with `ortho`, the image covering `ortho_bbox` (projected
     min_e, min_n, max_e, max_n) is draped on it (north up, no reprojection)."""
     g = terrain.grid
@@ -211,7 +222,7 @@ def terrain_glb(terrain: Terrain, ortho: bytes | None = None,
             i00, i01 = r * cols + c, r * cols + c + 1
             i10, i11 = (r + 1) * cols + c, (r + 1) * cols + c + 1
             indices.extend((i00, i01, i11, i00, i11, i10))  # +Y facing (local z = -north)
-    material = ortho_material(ortho) if ortho is not None else GRASS
+    material = ortho_material(ortho, mime, material_name) if ortho is not None else GRASS
     return encode_glb([MeshPart(positions, normals, indices, material, "terrain", uvs)])
 
 
@@ -445,7 +456,7 @@ class RoadPlan:
     components: dict
 
     def glb(self, terrain: Terrain, tree: STRtree, triangles: list[Polygon],
-            over_imagery: bool = False) -> bytes | None:
+            over_imagery: bool = False, stylized: bool = False) -> bytes | None:
         mesh = _Mesh()
         for index in tree.query(self.surface):
             tri = triangles[index]
@@ -463,7 +474,9 @@ class RoadPlan:
                     if n[1] < 0:
                         n = tuple(-v for v in n)
                     mesh.tri(*pts, n)
-        if over_imagery:
+        if stylized:
+            material = stylized_road_material(self.path)
+        elif over_imagery:
             material = PATH_OVER_IMAGERY if self.path else ASPHALT_OVER_IMAGERY
         else:
             material = PATH if self.path else ASPHALT

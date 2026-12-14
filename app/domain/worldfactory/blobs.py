@@ -30,6 +30,7 @@ ALLOWED_MEDIA_TYPES = {
     "audio/wav",
     "audio/mpeg",
     "application/json",
+    "image/x-bil",  # M6: raw float32 raster (LiDAR HD canopy heights)
     "image/vnd.radiance",  # M5: equirectangular sky (Radiance RGBE)
     "application/x-blender",  # M5: editable source of a generated asset
 }

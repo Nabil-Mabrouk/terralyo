@@ -40,12 +40,13 @@ from shapely.ops import polylabel
 from shapely.strtree import STRtree
 
 from app.domain.worldfactory.generators.glb import Material, MeshPart, encode_glb
+from app.domain.worldfactory.geo import facade
 from app.domain.worldfactory.geo.build import (
     WALL_SINK_M, BuildingPlan, SourceRef, Terrain, prov, short_hash)
 from app.domain.worldfactory.geo.imagery import (
     MIN_HEIGHT_M, SAMPLE_M, Lean, Photo, RoofCrop, estimate_lean, roof_crop)
 
-DETAIL_VERSION = "1.1.0"
+DETAIL_VERSION = "1.2.0"
 FLAT_RISE_M = 0.8  # below this, the measured roof is treated as flat
 MAX_RISE_M = 15.0
 MAX_PITCH = math.tan(math.radians(60))  # rise / depth cap (bad roof altitudes)
@@ -311,6 +312,11 @@ class DetailPlan:
     roof_photo: RoofCrop | None = None
     frame: tuple[float, float] = (0.0, 0.0)
     lean: Lean | None = None
+    # Stylised render: facade kit pieces and the game palette instead of panes.
+    look: "facade.Look | None" = None
+    door_wall: int | None = None
+    roof_class: str | None = None
+    kit_pieces: dict | None = None
 
     def _roof_uv(self, x: float, y: float, z: float) -> tuple[float, float]:
         if self.roof_photo is None or self.lean is None:
@@ -356,16 +362,37 @@ class DetailPlan:
                     run += length
             for points, normal in _roof_triangles(polygon, top, rise, whole):
                 roof.tri(points, [self._roof_uv(*p) for p in points], normal)
-        for wall in [] if self.light else self.walls:
-            _openings(glass, wall, top, self.floors, self.shop)
         wall_material = LIGHT_WALL if self.light else self.wall_material
         roof_material = self.roof_material if self.roof.rise_m > 0 or \
             self.roof_material is not FALLBACK_ROOF else FLAT_ROOF
         if self.roof_photo is not None:
             roof_material = roof_photo_material(self.roof_photo.jpeg)
+        extra: list[MeshPart] = []
+        if self.look is not None:
+            kit = facade.load_kit()
+            open_walls = [(math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]),
+                           (top - w.ground_y) / max(1, self.floors))
+                          for w in self.walls if not (w.party or w.edge)]
+            assembly = facade.Assembly(kit, facade.within_budget(
+                self.look, kit, open_walls, self.floors, BAY_M))
+            for index, wall in enumerate([] if self.light else self.walls):
+                if not (wall.party or wall.edge):
+                    facade.dress_wall(assembly, wall.a, wall.b, wall.ground_y, top, self.floors,
+                                      self.shop, index == self.door_wall, BAY_M)
+            extra = assembly.parts()
+            self.kit_pieces = dict(assembly.pieces)
+            if not self.light:
+                wall_material = self.look.wall_material
+            roof_material = facade.stylized_material(
+                "geo-roof-stylized", facade.ROOFS[self.roof_class or "toit plat"],
+                0.4 if self.roof_class == "zinc" else 0.85,
+                0.5 if self.roof_class == "zinc" else 0.0)
+        else:
+            for wall in [] if self.light else self.walls:
+                _openings(glass, wall, top, self.floors, self.shop)
         parts = [p for p in (walls.part(wall_material, "walls"), roof.part(roof_material, "roof"),
                              glass.part(GLASS, "openings")) if p]
-        return encode_glb(parts)
+        return encode_glb(parts + extra)
 
 
 def _openings(mesh: _Mesh, wall: Wall, top: float, floors: int, shop: bool) -> None:
@@ -422,10 +449,14 @@ def _nested(plan: BuildingPlan, world_polys: list, owners: list, tree) -> bool:
 
 def plan_details(area: dict, plans: list[BuildingPlan], terrain: Terrain,
                  bdtopo: SourceRef, photo: Photo | None = None,
-                 photo_source: SourceRef | None = None) -> tuple[list[DetailPlan], dict]:
+                 photo_source: SourceRef | None = None,
+                 style: str = "photo") -> tuple[list[DetailPlan], dict]:
     """Detail every extruded building; stats count each provenance class.
 
-    With `photo` (the aerial photograph of the area), roofs are textured with it."""
+    With `photo` (the aerial photograph of the area), roofs are textured with it,
+    or, in the stylised render, coloured from it in the game palette. The
+    stylised render dresses the walls with the facade kit (geo/facade.py)."""
+    stylized = style == "stylized"
     half = area["size_m"] / 2
     world_polys, owners = [], []
     for plan in plans:
@@ -513,6 +544,22 @@ def plan_details(area: dict, plans: list[BuildingPlan], terrain: Terrain,
                 + (", vitrines au rez-de-chaussée (usage commercial BD TOPO)" if shop else "")
                 + f" ; {party_walls} mur(s) mitoyen(s) aveugle(s), déduits des emprises voisines",
                 None, fid)
+        look, door_wall = None, None
+        if stylized:
+            look = facade.look(fid, a.get("materiaux_des_murs"),
+                               area["origin"]["n"] - cz, floors)
+            if not simplified:
+                facade_prov = prov(
+                    "facade", "fictional",
+                    f"façade de jeu assemblée avec le kit Blender ({BAY_M:g} m de travée, "
+                    f"{floors} niveau(x), "
+                    + ("vitrines à store au rez-de-chaussée (usage commercial BD TOPO), "
+                       if shop else "une porte sur le plus long mur ouvert, ")
+                    + f"couleurs de la palette « {look.region} ») ; {party_walls} mur(s) "
+                    "mitoyen(s) aveugle(s), déduits des emprises voisines", None, fid)
+                lengths = [(math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]), i)
+                           for i, w in enumerate(walls) if not (w.party or w.edge)]
+                door_wall = max(lengths)[1] if lengths else None
         if simplified:
             stats["simplified"] = stats.get("simplified", 0) + 1
         provenance = [p for p in plan.components["provenance"]
@@ -538,16 +585,74 @@ def plan_details(area: dict, plans: list[BuildingPlan], terrain: Terrain,
                   "walls": short_hash([[w.ground_y, w.party, w.edge] for w in walls]),
                   "outline": short_hash([list(map(list, o.exterior.coords)) for o in plan.outline])
                   if plan.outline else None,
-                  **({"simplified": True} if simplified else {})}
+                  **({"simplified": True} if simplified else {}),
+                  **({"style": "stylized", "kit": facade.load_kit().sha256[:16],
+                      "facade": facade.FACADE_VERSION,
+                      "look": [look.wall, look.shutter, look.awning, look.window]}
+                     if look is not None else {})}
         details.append(DetailPlan(
             entity_id=plan.entity_id, feature_id=fid, footprint=plan.footprint,
             outline=plan.outline, roof=roof,
             walls=walls, floors=floors, shop=shop, wall_material=wall_material,
             roof_material=roof_material, light=plan.light, components=components,
-            params=params))
+            params=params, look=look, door_wall=door_wall,
+            roof_class=_roof_code_class(a.get("materiaux_de_la_toiture")) if stylized else None))
     if photo is not None:
         _photograph_roofs(area, plans, details, photo, photo_source, stats)
+    if stylized:
+        _stylize_roofs(details, area, stats)
     return details, stats
+
+
+def _roof_code_class(code) -> str | None:
+    digits = [d for d in str(code or "") if d.isdigit() and d != "0"]
+    return facade.ROOF_CODES.get(digits[0]) if digits else None
+
+
+def _stylize_roofs(details: list[DetailPlan], area: dict, stats: dict) -> None:
+    """Stylised roofs: land-registry code first, else the photographed colour, else a
+    regional default. The photo crop is only used to read a colour."""
+    stats["roof_style"] = {}
+    for d in details:
+        fid = d.feature_id
+        crop, d.roof_photo = d.roof_photo, None
+        if d.roof_class is not None:
+            how = ("matériau de toiture du cadastre (BD TOPO) dessiné dans la palette du jeu",
+                   "derived")
+        elif crop is not None:
+            colour = _crop_colour(crop.jpeg)
+            d.roof_class = facade.roof_class(colour)
+            how = (f"couleur relevée sur la photographie aérienne (sRGB {colour[0]}, {colour[1]}, "
+                   f"{colour[2]}), ramenée à la teinte « {d.roof_class} » de la palette du jeu",
+                   "derived")
+        else:
+            south = area["origin"]["n"] < facade.SOUTH_N
+            d.roof_class = ("tuiles" if south else "ardoises") if d.roof.rise_m > 0 \
+                else "toit plat"
+            how = (f"teinte régionale par défaut (« {d.roof_class} ») : ni cadastre ni photo",
+                   "fictional")
+        stats["roof_style"][d.roof_class] = stats["roof_style"].get(d.roof_class, 0) + 1
+        d.params = {k: v for k, v in d.params.items() if k != "roof_photo"}
+        d.params["roof_style"] = d.roof_class
+        d.components["detail"] = {k: v for k, v in d.components["detail"].items()
+                                  if k != "roof_photo"}
+        d.components["detail"]["roof_style"] = d.roof_class
+        d.components["provenance"] = [
+            p for p in d.components["provenance"] if p["field"] != "roof_appearance"
+        ] + [prov("roof_appearance", how[1], how[0], None, fid)]
+    stats.pop("roof_photo", None)
+
+
+def _crop_colour(jpeg: bytes) -> tuple[int, int, int]:
+    """Median colour of the middle half of a roof crop (the margins show the street)."""
+    import io
+
+    from PIL import Image, ImageStat
+    image = Image.open(io.BytesIO(jpeg)).convert("RGB")
+    w, h = image.size
+    inner = image.crop((w // 4, h // 4, max(w // 4 + 1, 3 * w // 4), max(h // 4 + 1, 3 * h // 4)))
+    r, g, b = ImageStat.Stat(inner).median
+    return int(r), int(g), int(b)
 
 
 def _photograph_roofs(area: dict, plans: list[BuildingPlan], details: list[DetailPlan],

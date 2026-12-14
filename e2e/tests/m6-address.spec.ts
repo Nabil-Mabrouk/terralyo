@@ -32,6 +32,8 @@ test("real address: choose the point, watch the place build, read its provenance
   await expect(candidate).toBeVisible();
   await expect(page.locator(".wf-candidates")).toContainText("Source : IGN");
   await candidate.locator("input").check();
+  // The faithful render (aerial photograph); the stylised one is checked in m6-square.
+  await page.getByTestId("wf-place-style").getByLabel(/Photo aérienne/).check();
   await page.screenshot({ path: `${EVIDENCE}/address-chosen.png` });
   await page.getByRole("button", { name: "Construire ce lieu" }).click();
   await page.waitForURL(/\/studio\/[0-9a-f-]{36}$/);

@@ -7,7 +7,10 @@ world provenance, spawn, and the play gate. Each build stage is a
 revision of its own, so the place appears step by step in the studio.
 """
 
+import hashlib
 import time
+
+import shapely
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
@@ -16,7 +19,7 @@ from app.domain.worldfactory import catalogue
 from app.domain.worldfactory.errors import WFError, unprocessable
 from app.domain.worldfactory.generators import gameplay
 from app.domain.worldfactory.generators.glb import parse_glb
-from app.domain.worldfactory.geo import acquire, build, detail, fetch, imagery
+from app.domain.worldfactory.geo import acquire, build, detail, fetch, imagery, stylize, trees
 from app.domain.worldfactory.geo.sources import SOURCES
 from app.domain.worldfactory.jobs import dependency_results
 from app.domain.worldfactory.models import Asset, AssetVersion, World
@@ -26,7 +29,7 @@ GEN = f"{build.GENERATOR_ID}@{build.GENERATOR_VERSION}"
 DETAIL_GEN = f"{build.GENERATOR_ID}.detail@{detail.DETAIL_VERSION}"
 LIBRARY_CATEGORY = "material/library"  # jobs.OUTPUTS["materials"]
 # Layers whose absence degrades the world instead of failing it.
-FALLBACKS = {"relief": "flat_terrain", "ortho": "plain_ground"}
+FALLBACKS = {"relief": "flat_terrain", "ortho": "plain_ground", "canopy": "no_trees"}
 
 
 def plan() -> list[dict]:
@@ -40,22 +43,39 @@ def plan() -> list[dict]:
          "weight": 1, "inputs": {"layer": "roads"}, "timeout_seconds": fetch_timeout},
         {"key": "fetch_ortho", "handler": "geo.fetch", "title": "Photo aérienne (IGN BD ORTHO)",
          "weight": 1, "inputs": {"layer": "ortho"}, "timeout_seconds": fetch_timeout},
-        {"key": "terrain", "handler": "geo.terrain", "title": "Relief réel et photo aérienne",
-         "weight": 2, "depends_on": ["fetch_relief", "fetch_buildings", "fetch_ortho"]},
+        {"key": "fetch_canopy", "handler": "geo.fetch", "title": "Hauteurs LiDAR (IGN LiDAR HD)",
+         "weight": 1, "inputs": {"layer": "canopy"}, "timeout_seconds": fetch_timeout},
+        {"key": "terrain", "handler": "geo.terrain", "title": "Relief réel et sol",
+         "weight": 2, "depends_on": ["fetch_relief", "fetch_buildings", "fetch_ortho",
+                                     "fetch_roads", "fetch_canopy"]},
         {"key": "roads", "handler": "geo.roads", "title": "Voies drapées sur le relief",
          "weight": 2, "depends_on": ["terrain", "fetch_roads"]},
         {"key": "buildings", "handler": "geo.buildings", "title": "Bâtiments extrudés",
          "weight": 3, "depends_on": ["terrain", "fetch_buildings", "roads"]},
         {"key": "detail", "handler": "geo.detail", "title": "Toits, matériaux et ouvertures",
          "weight": 3, "depends_on": ["terrain", "fetch_buildings", "buildings", "fetch_ortho"]},
+        {"key": "vegetation", "handler": "geo.vegetation", "title": "Arbres (LiDAR HD)",
+         "weight": 2, "depends_on": ["terrain", "fetch_canopy", "fetch_buildings", "buildings"]},
         {"key": "provenance", "handler": "geo.provenance", "title": "Provenance et attribution",
-         "weight": 1, "depends_on": ["terrain", "roads", "buildings", "detail", "fetch_relief",
-                                     "fetch_buildings", "fetch_roads", "fetch_ortho"]},
+         "weight": 1, "depends_on": ["terrain", "roads", "buildings", "detail", "vegetation",
+                                     "fetch_relief", "fetch_buildings", "fetch_roads",
+                                     "fetch_ortho", "fetch_canopy"]},
         {"key": "playable", "handler": "geo.playable", "title": "Point d'apparition et limites",
          "weight": 1, "depends_on": ["provenance", "terrain", "fetch_buildings", "fetch_roads"]},
         {"key": "validate", "handler": "play.validate", "title": "Validation jouable et promotion stable",
          "weight": 1, "depends_on": ["playable"]},
     ]
+
+
+STYLES = ("stylized", "photo")
+
+
+async def _style(db: AsyncSession, ctx: TaskContext) -> str:
+    """Look chosen at creation; worlds created before the choice existed are "photo"."""
+    world = (await db.execute(select(World).where(
+        World.id == ctx.world_id, World.tenant_id == ctx.tenant_id))).scalar_one()
+    style = (world.brief or {}).get("style")
+    return style if style in STYLES else "photo"
 
 
 async def _world_aoi(db: AsyncSession, ctx: TaskContext) -> dict:
@@ -139,6 +159,38 @@ async def _material_library(db: AsyncSession, tenant_id: str) -> tuple[str, dict
     return f"{asset.asset_id}@{version.version}", catalogue.descriptor(version)
 
 
+async def _stylized_ground(db: AsyncSession, ctx: TaskContext, area: dict, deps: dict,
+                           ortho_record, ortho) -> tuple[bytes, dict, list[float]]:
+    """Ground map in the stylised palette: BD TOPO roadways, lawns seen on the photo."""
+    bbox = list(ortho_record.request["bbox"]) if ortho_record else \
+        [round(v, 2) for v in area["bbox_projected"]]
+    photo = None
+    if ortho_record is not None:
+        try:
+            photo = imagery.decode(ortho, bbox)
+        except ValueError:
+            photo = None
+    roads_record, roads = await _acquisition(db, ctx, deps.get("fetch_roads") or {})
+    surfaces = []
+    if roads_record is not None:
+        plans, _ = build.plan_roads(area, roads or {}, _source_ref(roads_record))
+        e0, n0 = area["origin"]["e"], area["origin"]["n"]
+        for road in plans:
+            projected = shapely.transform(
+                road.surface, lambda pts: pts * [1.0, -1.0] + [e0, n0])
+            surfaces.append((projected, road.path))
+    canopy = None
+    canopy_record, raw = await _acquisition(db, ctx, deps.get("fetch_canopy") or {})
+    if canopy_record is not None:
+        try:
+            canopy = trees.parse_bil(raw, canopy_record.request["width"],
+                                     canopy_record.request["height"])
+        except ValueError:
+            canopy = None
+    png, stats = stylize.ground_texture(tuple(bbox), surfaces, photo, canopy)
+    return png, stats, bbox
+
+
 # ------------------------------------------------------------------- handlers
 
 async def geo_fetch(factory: async_sessionmaker[AsyncSession], ctx: TaskContext) -> TaskOutcome:
@@ -150,6 +202,8 @@ async def geo_fetch(factory: async_sessionmaker[AsyncSession], ctx: TaskContext)
             descriptor = acquire.relief_descriptor(area)
         elif layer == "ortho":
             descriptor = acquire.ortho_descriptor(area)
+        elif layer == "canopy":
+            descriptor = acquire.canopy_descriptor(area)
         elif layer in acquire.LAYERS:
             descriptor = acquire.wfs_descriptor(area, layer)
         else:
@@ -157,9 +211,9 @@ async def geo_fetch(factory: async_sessionmaker[AsyncSession], ctx: TaskContext)
         try:
             acquired = await acquire.acquire(db, ctx.tenant_id, ctx.world_id, descriptor)
         except acquire.AcquisitionError as exc:
-            if layer == "ortho":  # an unusable photograph: plain ground, said so
+            if layer in ("ortho", "canopy"):  # unusable: plain ground / no trees, said so
                 return TaskOutcome(result={
-                    "layer": layer, "fallback": "plain_ground", "fallback_reason": str(exc),
+                    "layer": layer, "fallback": FALLBACKS[layer], "fallback_reason": str(exc),
                     "source_id": descriptor["source_id"], "external_cost": "0"})
             raise WFError(422, "geo_data_unusable", str(exc)) from exc
         except fetch.GeoUnavailable as exc:
@@ -189,6 +243,7 @@ async def geo_terrain(factory: async_sessionmaker[AsyncSession], ctx: TaskContex
         relief_record, relief = await _acquisition(db, ctx, deps["fetch_relief"])
         _, buildings = await _acquisition(db, ctx, deps["fetch_buildings"])
         ortho_record, ortho = await _acquisition(db, ctx, deps.get("fetch_ortho") or {})
+        style = await _style(db, ctx)
         grounds = sorted(float(f["properties"]["altitude_minimale_sol"])
                          for f in (buildings or {}).get("features", [])
                          if isinstance((f.get("properties") or {}).get("altitude_minimale_sol"),
@@ -199,11 +254,19 @@ async def geo_terrain(factory: async_sessionmaker[AsyncSession], ctx: TaskContex
         params = {"grid": terrain.grid, "h0": terrain.h0, "flat": terrain.flat,
                   "heights_hash": build.short_hash([round(h, 3) for h in terrain.heights])}
         ortho_bbox = ortho_record.request["bbox"] if ortho_record else None
-        if ortho_record:
+        texture, mime, material_name, ground_stats = ortho, "image/jpeg", "geo-ground-ortho", None
+        if style == "stylized":
+            texture, ground_stats, ortho_bbox = await _stylized_ground(
+                db, ctx, area, deps, ortho_record, ortho)
+            mime, material_name = "image/png", "geo-ground-stylized"
+            params["stylized"] = {"png": hashlib.sha256(texture).hexdigest()[:16],
+                                  "bbox": ortho_bbox}
+        elif ortho_record:
             params["ortho"] = {"sha256": ortho_record.sha256, "bbox": ortho_bbox}
         asset_ref = f"geo-terrain-{build.short_hash(params)}@{build.GENERATOR_VERSION}"
         descriptor, reused = await _publish(db, ctx, asset_ref,
-                                            lambda: build.terrain_glb(terrain, ortho, ortho_bbox),
+                                            lambda: build.terrain_glb(terrain, texture, ortho_bbox,
+                                                                      mime, material_name),
                                             "terrain/real", ["terrain", "real-place", "rge-alti"],
                                             params)
         await db.commit()
@@ -218,7 +281,15 @@ async def geo_terrain(factory: async_sessionmaker[AsyncSession], ctx: TaskContex
             f"grille RGE ALTI au pas de {terrain.grid['spacing_m']:.2f} m, interpolation plane"
             + (f" ; {terrain.filled} point(s) sans donnée complétés par voisinage"
                if terrain.filled else ""), source)
-    if ortho_record:
+    if style == "stylized":
+        ground_prov = build.prov(
+            "ground_appearance", "derived",
+            "sol stylisé : chaussées et chemins tracés d'après la BD TOPO, pelouses détectées "
+            "sur la photographie aérienne (indice de vert)" if ortho_record else
+            "sol stylisé : chaussées et chemins tracés d'après la BD TOPO (photo aérienne "
+            "indisponible : pas de pelouses détectées)",
+            _source_ref(ortho_record) if ortho_record else None)
+    elif ortho_record:
         request = ortho_record.request
         pixel_m = (request["bbox"][2] - request["bbox"][0]) / request["width"]
         ground_prov = build.prov(
@@ -237,7 +308,9 @@ async def geo_terrain(factory: async_sessionmaker[AsyncSession], ctx: TaskContex
         "terrain": {"h0_m": terrain.h0, "relief_m": round(highs - lows, 2),
                     "spacing_m": terrain.grid["spacing_m"], "flat": terrain.flat,
                     "datum": "NGF-IGN69 (altitude orthométrique)",
-                    "imagery": "BD ORTHO 20 cm" if ortho_record else None},
+                    "imagery": ("sol stylisé" if style == "stylized" else
+                                "BD ORTHO 20 cm" if ortho_record else None),
+                    "style": style},
         "provenance": [relief_prov, ground_prov],
     })
     half = area["size_m"] / 2
@@ -249,15 +322,16 @@ async def geo_terrain(factory: async_sessionmaker[AsyncSession], ctx: TaskContex
         ],
         reason=("Relief réel : " + (f"{highs - lows:.1f} m de dénivelé sur {area['size_m']:g} m"
                                     if not terrain.flat else "terrain plat (relief indisponible)")
-                + (", photo aérienne IGN drapée" if ortho_record else
-                   ", sans photo aérienne")),
+                + (", sol stylisé" if style == "stylized" else
+                   ", photo aérienne IGN drapée" if ortho_record else ", sans photo aérienne")),
         impact={"entities": ["terrain"], "chunks": [build.CHUNK],
                 "aabb": {"min": [-half, lows - terrain.h0, -half],
                          "max": [half, highs - terrain.h0, half]}},
         result={"generator": GEN, "h0": terrain.h0, "flat": terrain.flat,
                 "filled": terrain.filled, "fallback_h0": fallback_h0,
                 "relief_acquisition_id": relief_record.id if relief_record else None,
-                "ortho": bool(ortho_record),
+                "ortho": bool(ortho_record) and style == "photo", "style": style,
+                "ground": ground_stats,
                 "classification": relief_prov["classification"], "reused": reused,
                 "external_cost": "0",
                 "duration_ms": round((time.perf_counter() - started) * 1000, 1)})
@@ -274,9 +348,10 @@ async def geo_roads(factory: async_sessionmaker[AsyncSession], ctx: TaskContext)
         triangles = build.terrain_triangles(terrain)
         tree = build.STRtree(triangles)
         over_imagery = bool(deps["terrain"].get("ortho"))
+        stylized = deps["terrain"].get("style") == "stylized"
         operations, ids, reuse = [], [], {"reused": 0, "created": 0}
         for road in plans:
-            glb = road.glb(terrain, tree, triangles, over_imagery)
+            glb = road.glb(terrain, tree, triangles, over_imagery, stylized)
             if glb is None:
                 continue
             params = {"feature_id": road.feature_id, "glb": build.short_hash(list(glb))}
@@ -348,13 +423,15 @@ async def geo_detail(factory: async_sessionmaker[AsyncSession], ctx: TaskContext
         plans, _ = build.plan_buildings(area, buildings or {}, terrain, bdtopo, relief_source)
         photo, photo_source, photo_note = None, None, None
         ortho_record, ortho = await _acquisition(db, ctx, deps.get("fetch_ortho") or {})
+        style = await _style(db, ctx)
         if ortho_record is not None:
             try:
                 photo = imagery.decode(ortho, ortho_record.request["bbox"])
                 photo_source = _source_ref(ortho_record)
             except ValueError as exc:
                 photo_note = str(exc)
-        details, stats = detail.plan_details(area, plans, terrain, bdtopo, photo, photo_source)
+        details, stats = detail.plan_details(area, plans, terrain, bdtopo, photo, photo_source,
+                                              style)
         operations, ids, reuse = [], [], {"reused": 0, "created": 0}
         for item in details:
             asset_ref = (f"{item.entity_id}-d{build.short_hash(item.params)}"
@@ -392,9 +469,86 @@ async def geo_detail(factory: async_sessionmaker[AsyncSession], ctx: TaskContext
                    if stats.get("simplified") else "")
                 + (f", {stats['roof_photo']} toit(s) en photo aérienne"
                    if stats.get("roof_photo") else "")
+                + (", façades et toits stylisés (kit Blender)" if style == "stylized" else "")
                 + (", bibliothèque PBR réutilisée" if library else "")),
         impact={"entities": ids, "chunks": [build.CHUNK], "aabb": None},
         result=result)
+
+
+async def geo_vegetation(factory: async_sessionmaker[AsyncSession],
+                         ctx: TaskContext) -> TaskOutcome:
+    """Trees measured by the LiDAR HD canopy heights, drawn as stylised trees."""
+    started = time.perf_counter()
+    async with factory() as db:
+        deps = await dependency_results(db, ctx)
+        area = await _world_aoi(db, ctx)
+        canopy_record, raw = await _acquisition(db, ctx, deps["fetch_canopy"])
+        if canopy_record is None:
+            reason = deps["fetch_canopy"].get("fallback_reason")
+            return TaskOutcome(result={"empty": True, "trees": 0, "unavailable": reason,
+                                       "external_cost": "0"})
+        terrain, relief_source = await _terrain(db, ctx, area, deps["terrain"])
+        b_record, buildings = await _acquisition(db, ctx, deps["fetch_buildings"])
+        plans, _ = build.plan_buildings(area, buildings or {}, terrain, _source_ref(b_record),
+                                        relief_source)
+        e0, n0 = area["origin"]["e"], area["origin"]["n"]
+        footprints = []
+        for plan_ in plans:
+            cx, _, cz = plan_.position
+            for polygon in plan_.footprint:
+                footprints.append(shapely.transform(
+                    polygon, lambda pts, cx=cx, cz=cz: (pts + [cx, cz]) * [1.0, -1.0] + [e0, n0]))
+        request = canopy_record.request
+        try:
+            heights = trees.parse_bil(raw, request["width"], request["height"])
+        except ValueError as exc:
+            return TaskOutcome(result={"empty": True, "trees": 0, "unavailable": str(exc),
+                                       "external_cost": "0"})
+        found, stats = trees.detect(heights, tuple(request["bbox"]), footprints)
+        if not found:
+            await db.commit()
+            return TaskOutcome(result={"empty": True, "trees": 0, "stats": stats,
+                                       "external_cost": "0"})
+        glb = trees.trees_glb(found, terrain.height_local, e0, n0)
+        params = {"canopy": canopy_record.sha256,
+                  "trees": build.short_hash([[t.e, t.n, t.height_m, t.crown_radius_m]
+                                             for t in found]),
+                  "terrain": deps["terrain"].get("h0")}
+        asset_ref = f"geo-trees-{build.short_hash(params)}@{trees.TREES_VERSION}"
+        descriptor, reused = await _publish(db, ctx, asset_ref, lambda: glb,
+                                            "vegetation/real-trees",
+                                            ["tree", "real-place", "lidar-hd"], params,
+                                            generator_version=trees.TREES_VERSION)
+        await db.commit()
+    source = _source_ref(canopy_record)
+    heights_m = sorted(t.height_m for t in found)
+    entity = _entity("vegetation", asset_ref, (0.0, 0.0, 0.0), {
+        "label": f"Arbres ({len(found)}, LiDAR HD)",
+        "collision": {"shape": "none"},
+        "vegetation": {"trees": len(found),
+                       "median_height_m": heights_m[len(heights_m) // 2],
+                       "max_height_m": heights_m[-1],
+                       "canopy_m2": stats["canopy_m2"]},
+        "provenance": [
+            build.prov("position", "observed",
+                       f"{len(found)} cime(s) : sommets locaux du modèle de hauteur LiDAR HD "
+                       f"(50 cm), hors emprises de bâtiments", source),
+            build.prov("height_m", "observed",
+                       "hauteur de chaque cime au-dessus du sol (LiDAR HD)", source),
+            build.prov("crown_radius_m", "derived",
+                       "rayon du disque de même surface que la couronne (pixels de végétation "
+                       "rattachés à la cime la plus proche)", source),
+            build.prov("shape", "estimated",
+                       "forme stylisée (tronc, couronne arrondie) ; essence non connue"),
+        ],
+    })
+    return TaskOutcome(
+        operations=[{"op": "asset.bind", "asset_ref": asset_ref, "asset": descriptor},
+                    {"op": "entity.upsert", "entity": entity}],
+        reason=f"{len(found)} arbre(s) mesuré(s) par le LiDAR HD",
+        impact={"entities": ["vegetation"], "chunks": [build.CHUNK], "aabb": None},
+        result={"trees": len(found), "stats": stats, "reused": reused, "external_cost": "0",
+                "duration_ms": round((time.perf_counter() - started) * 1000, 1)})
 
 
 async def geo_provenance(factory: async_sessionmaker[AsyncSession],
@@ -409,7 +563,7 @@ async def geo_provenance(factory: async_sessionmaker[AsyncSession],
     area["origin"] = {**area["origin"], "h": terrain.get("h0")}
     sources, unavailable = [], []
     latest: dict[str, str | None] = {}  # one attribution line per dataset, latest update
-    for key in ("fetch_relief", "fetch_buildings", "fetch_roads", "fetch_ortho"):
+    for key in ("fetch_relief", "fetch_buildings", "fetch_roads", "fetch_ortho", "fetch_canopy"):
         if key not in deps:  # plans created before the aerial photograph
             continue
         result = deps[key]
@@ -445,7 +599,9 @@ async def geo_provenance(factory: async_sessionmaker[AsyncSession],
         "mode": "real_address",
         "generator": GEN,
         "photorealistic": False,
-        "ground_imagery": "observed" if terrain.get("ortho") else "unavailable",
+        "render_style": terrain.get("style", "photo"),
+        "ground_imagery": ("stylized" if terrain.get("style") == "stylized" else
+                           "observed" if terrain.get("ortho") else "unavailable"),
         "geographic_fidelity": "measured",
         "aoi": area,
         "sources": sources,
@@ -530,6 +686,7 @@ HANDLERS = {
     "geo.roads": geo_roads,
     "geo.buildings": geo_buildings,
     "geo.detail": geo_detail,
+    "geo.vegetation": geo_vegetation,
     "geo.provenance": geo_provenance,
     "geo.playable": geo_playable,
 }

@@ -7,6 +7,39 @@
 
 ## Journal des sessions
 
+### 2026-12-14 (suite 5) — Claude Code (Opus 5.5) — M6 : rendu stylisé d'un lieu réel — statut : livré en local, non commité
+**Livré** (décision : [ADR-terralyo-0006 § 6 sexies](ADR-terralyo-0006-m6-address-real-place.md))
+- Choix du rendu à la création : « Stylisé (jeu) », par défaut, ou « Photo aérienne ».
+- Sol stylisé tracé d'après la BD TOPO, avec pelouses repérées sur la photo.
+- Arbres mesurés par le LiDAR HD (nouvelle source `ign-lidarhd`, étape
+  `geo.vegetation`).
+- Façades assemblées depuis un kit modélisé avec Blender 4.5.17 (script de
+  développement `tools/blender/stylized_kit.py`, GLB commité dans `geo/kit/`).
+- Couleurs régionales ; toits colorés d'après le cadastre ou la photo.
+
+**Vérifié**
+- `pytest tests` : 141 passés, 4 ignorés. Nouveaux tests :
+  - monde stylisé de bout en bout ;
+  - classes du sol ;
+  - repli sans LiDAR ;
+  - kit (pièces devant le mur, faces tournées vers l'extérieur).
+- Réel, Capitole, rayon 80 m : 55 bâtiments habillés, 38 toits « tuiles », 89 arbres,
+  étape de détail en 6,7 s.
+- E2E réels `m6-square` (Étoile, stylisé) et `m6-stylized-street` (Capitole, vue de
+  la rue) passés. Captures :
+  - `evidence/M6/capitole-stylized.png` ;
+  - `evidence/M6/capitole-street.png` ;
+  - `evidence/M6/stylized-facades.png` (rendu Blender du kit assemblé) ;
+  - `evidence/M6/stylized-kit.png`.
+
+**Limites**
+- Disposition des ouvertures fictive : un monument à usage commercial reçoit des
+  vitrines.
+- Arbres sans collision.
+- Photo parfois ancienne (JO 2024 à la Concorde).
+- Poids en triangles élevé pour une capitale à 200 m.
+- Pas encore d'éclairage précalculé ni de vie ambiante (passants, voitures).
+
 ### 2026-12-14 (suite 4) — Claude Code (Opus 5.5) — M6 : toits en photographie aérienne — statut : livré, commité (b6bc5c4) et poussé ; déploiement à confirmer en production (toits en photo)
 **Livré** (décision : [ADR-terralyo-0006 § 6 quinquies](ADR-terralyo-0006-m6-address-real-place.md))
 - `geo/imagery.py` mesure l'inclinaison de la prise de vue sur la photo (alignement

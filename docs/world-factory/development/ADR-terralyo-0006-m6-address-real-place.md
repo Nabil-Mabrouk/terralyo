@@ -170,6 +170,53 @@ Une étape `geo.detail` (« Toits, matériaux et ouvertures ») suit l'extrusion
 - Limites : un seul k pour la zone. Une mosaïque de plusieurs clichés peut laisser
   des toits décalés. Les façades restent des teintes, pas des photos.
 
+### 6 sexies. Rendu stylisé : tracé mesuré, habillage de jeu (2026-12-14)
+- **Choix à la création.** `create-world` reçoit `style` : `stylized` (par défaut)
+  ou `photo` (rendu fidèle des § 6 ter et 6 quinquies). Les mondes antérieurs, sans
+  ce champ, restent en `photo`. Le style figure dans la provenance du monde
+  (`render_style`).
+- **Principe.** Les données réelles donnent le tracé : emprises, hauteurs, étages,
+  murs mitoyens, voies, arbres. Le rendu est celui d'un jeu (palette, kit de
+  pièces). Tout ce qui relève du jeu est marqué *fictif* ou *dérivé*.
+- **Sol** (`geo/stylize.py`) : texture PNG à aplats, 25 cm/px. Chaussées et chemins
+  sont tracés d'après la BD TOPO, avec bordures. Les pelouses viennent de la photo
+  (indice de vert), hors couronnes d'arbres. Les trottoirs prennent le reste.
+  Provenance `ground_appearance` *dérivée*.
+- **Arbres** (`geo/trees.py`, étape `geo.vegetation`) : hauteurs de canopée du
+  LiDAR HD (MNH 50 cm, WMS IGN, float32). Recherche des sommets locaux hors
+  bâtiments, couronne par zone d'influence. Position et hauteur *observées*, rayon
+  de couronne *dérivé*, forme *estimée*. Arbres sans collision. Sans LiDAR : pas
+  d'arbre, et la provenance le dit.
+- **Façades** (`geo/facade.py`) : un kit de pièces est modélisé une fois avec le
+  Blender épinglé (`tools/blender/stylized_kit.py`, hors du bundle d'exécution
+  approuvé) : fenêtre, fenêtre à volets, porte-fenêtre à garde-corps, porte,
+  vitrine à store, corniche, bandeau. Le GLB produit
+  (`geo/kit/stylized-kit.glb`, son rapport et son empreinte SHA-256) est commité :
+  la construction d'un lieu n'exécute jamais Blender.
+  - Le serveur copie les pièces sur chaque mur libre : une travée de 3 m par étage,
+    vitrines au rez-de-chaussée commercial, une porte sur le plus long mur libre,
+    bandeau et corniche. Garde-corps aux 2ᵉ et 5ᵉ étages des immeubles de 4 niveaux
+    et plus.
+  - Les faces collées au mur sont retirées. Plafond de 12 000 triangles de pièces
+    par bâtiment : au-delà, fenêtres simples.
+  - Couleurs : le code de matériau des murs (fichiers fonciers) quand il existe,
+    sinon une palette régionale (ocres au sud de N = 6 450 000 en Lambert-93, pierre
+    crème au nord). La teinte est tirée de l'identifiant BD TOPO, donc stable.
+  - Provenance `facade` *fictive* : elle cite le kit et la palette.
+- **Toits** : couleur de jeu (tuiles, ardoises, zinc, toit plat). Elle vient du code
+  de toiture des fichiers fonciers, sinon de la couleur médiane du toit sur la photo
+  (avec l'inclinaison mesurée), sinon d'un défaut régional. Provenance
+  `roof_appearance` *dérivée*, ou *fictive* pour le défaut.
+- **Cache.** Les paramètres de chaque bâtiment incluent le style, l'empreinte du
+  kit et la version de l'assembleur (`FACADE_VERSION`). `DETAIL_VERSION` passe à
+  1.2.0.
+- **Limites.**
+  - La disposition des ouvertures ne correspond pas aux vraies façades. Un
+    monument à usage commercial reçoit des vitrines.
+  - La photo peut être ancienne (ex. tribunes des JO 2024 à la Concorde), ce qui
+    influe sur les pelouses et les couleurs de toits.
+  - Une capitale dense à 200 m de rayon peut dépasser un million de triangles.
+
 ### 7. Provenance par champ, nouvelle opération `provenance.set`
 - **Classes.** Chaque champ porte une classe : `observed` (mesuré), `derived` (dérivé), `estimated` (estimé), `fictional` (fictif) ou `unknown` (inconnu), avec la source et la date de mise à jour.
 - **Composant `provenance` des entités.** Il couvre l'emprise, la hauteur, l'altitude de base, la hauteur et la forme du toit, les matériaux des murs et du toit, les étages et la façade (disposition fictive).

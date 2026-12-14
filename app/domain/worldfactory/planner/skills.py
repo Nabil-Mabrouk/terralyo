@@ -30,6 +30,7 @@ _TABLE: dict[str, tuple[list[str], int, bool, bool, list[str]]] = {
     "geo.roads": (["cpu"], 300, True, False, ["glb"]),
     "geo.buildings": (["cpu"], 300, True, False, ["glb"]),
     "geo.detail": (["cpu"], 300, True, False, ["glb", "provenance"]),
+    "geo.vegetation": (["cpu"], 300, True, False, ["glb", "provenance"]),
     "geo.provenance": (["cpu"], 300, True, False, ["provenance.schema.json"]),
     "geo.playable": (["cpu"], 300, True, False, ["gate jouable"]),
     "blender.run": (["blender"], 900, True, False, ["bundle approuvé", "glb"]),

@@ -41,6 +41,11 @@ ORTHO_MAX_PX = 2048
 ORTHO_MAX_BYTES = 8 * 1024 * 1024
 JSON = "application/json"
 JPEG = "image/jpeg"
+BIL = "image/x-bil"
+# Canopy heights (LiDAR HD MNH): 50 cm per pixel, at most 1024 px per side.
+CANOPY_LAYER = "IGNF_LIDAR-HD_MNH_ELEVATION.ELEVATIONGRIDCOVERAGE.LAMB93"
+CANOPY_PIXEL_M = 0.5
+CANOPY_MAX_PX = 1024
 
 LAYERS = {
     "buildings": ("ign-bdtopo", "BDTOPO_V3:batiment"),
@@ -90,6 +95,16 @@ def ortho_descriptor(area: dict) -> dict:
     return {"source_id": "ign-bdortho", "dataset": ORTHO_LAYER, "kind": "image", "layer": "ortho",
             "path": WMS_PATH, "crs": aoi_mod.PROJECTED, "bbox": [round(v, 2) for v in bbox],
             "width": pixels, "height": pixels, "format": JPEG}
+
+
+def canopy_descriptor(area: dict) -> dict:
+    bbox = area["bbox_projected"]
+    side = bbox[2] - bbox[0]
+    pixels = max(32, min(CANOPY_MAX_PX, math.ceil(side / CANOPY_PIXEL_M)))
+    return {"source_id": "ign-lidarhd", "dataset": CANOPY_LAYER, "kind": "raster",
+            "layer": "canopy", "path": WMS_PATH, "crs": aoi_mod.PROJECTED,
+            "bbox": [round(v, 2) for v in bbox], "width": pixels, "height": pixels,
+            "format": "image/x-bil;bits=32"}
 
 
 def cache_key(descriptor: dict) -> str:
@@ -151,6 +166,21 @@ async def _download_relief(descriptor: dict) -> tuple[dict, str | None]:
              "elevations": elevations}, None)
 
 
+async def _download_raster(descriptor: dict) -> bytes:
+    """WMS GetMap of float32 values; only a body of exactly width × height × 4 bytes is kept."""
+    expected = descriptor["width"] * descriptor["height"] * 4
+    body, headers = await fetch.get_bytes(descriptor["source_id"], descriptor["path"], {
+        "SERVICE": "WMS", "VERSION": "1.3.0", "REQUEST": "GetMap",
+        "LAYERS": descriptor["dataset"], "STYLES": "", "CRS": descriptor["crs"],
+        "BBOX": ",".join(f"{v:.2f}" for v in descriptor["bbox"]),
+        "WIDTH": descriptor["width"], "HEIGHT": descriptor["height"],
+        "FORMAT": descriptor["format"]}, max_bytes=expected + 1024)
+    if len(body) != expected:
+        kind = headers.get("content-type", "inconnu")
+        raise AcquisitionError(f"raster de hauteurs invalide (réponse {kind}, {len(body)} o)")
+    return body
+
+
 async def _download_image(descriptor: dict) -> bytes:
     """WMS GetMap. An error comes back as XML with HTTP 200: only a JPEG is accepted."""
     body, headers = await fetch.get_bytes(descriptor["source_id"], descriptor["path"], {
@@ -191,6 +221,9 @@ async def acquire(db: AsyncSession, tenant_id: str, world_id: str, descriptor: d
         count = len(data["elevations"])
     elif descriptor["kind"] == "image":
         data, updated, count, media_type = await _download_image(descriptor), None, 1, JPEG
+    elif descriptor["kind"] == "raster":
+        data, updated, media_type = await _download_raster(descriptor), None, BIL
+        count = descriptor["width"] * descriptor["height"]
     else:
         raise AcquisitionError(f"type d'acquisition inconnu : {descriptor['kind']}")
     raw = data if media_type != JSON else \

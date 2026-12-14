@@ -108,6 +108,9 @@ export interface GeoCandidate {
   address_location?: GeoLocation;
 }
 
+/** Look of a real place: game-like drawing of the measured layout, or the aerial photograph. */
+export type PlaceStyle = "stylized" | "photo";
+
 export interface GeocodeResult {
   candidates: GeoCandidate[];
   ambiguous: boolean;
@@ -365,10 +368,11 @@ export const wfApi = {
         body: JSON.stringify({ q, limit }),
       }),
     ),
-  createAddressWorld: async (location: GeoLocation, radiusM: number, name: string, idempotencyKey: string) =>
+  createAddressWorld: async (location: GeoLocation, radiusM: number, name: string, idempotencyKey: string,
+    style: PlaceStyle = "stylized") =>
     json<CreatedWorld>(
-      await postJson(`${WF}/worlds`, { mode: "address", location, radius_m: radiusM, name, budget: LOCAL_BUDGET },
-        idempotencyKey),
+      await postJson(`${WF}/worlds`, { mode: "address", location, radius_m: radiusM, name, style,
+        budget: LOCAL_BUDGET }, idempotencyKey),
     ),
   snapshot: async (worldId: string, branchId: string, revisionId?: string) =>
     json<Snapshot>(

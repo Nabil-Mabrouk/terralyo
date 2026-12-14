@@ -2,7 +2,7 @@
 // The point is never chosen for the user: every candidate needs an explicit click.
 
 import { useRef, useState, type FormEvent } from "react";
-import { WFApiError, wfApi, type GeoCandidate, type GeocodeResult, type GeoLocation } from "../api/client";
+import { WFApiError, wfApi, type GeoCandidate, type GeocodeResult, type GeoLocation, type PlaceStyle } from "../api/client";
 
 export const CLASSIFICATION_LABEL: Record<string, string> = {
   observed: "mesuré",
@@ -112,6 +112,7 @@ export function AddressCreate({ onCreated }: { onCreated: (worldId: string) => v
   const [result, setResult] = useState<GeocodeResult | null>(null);
   const [chosen, setChosen] = useState<GeoCandidate | null>(null);
   const [radius, setRadius] = useState(RADIUS_DEFAULT);
+  const [style, setStyle] = useState<PlaceStyle>("stylized");
   const [searching, setSearching] = useState(false);
   const [creating, setCreating] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -151,7 +152,7 @@ export function AddressCreate({ onCreated }: { onCreated: (worldId: string) => v
     setCreating(true);
     setError(null);
     try {
-      const created = await wfApi.createAddressWorld(location, radius, name, intentKey.current);
+      const created = await wfApi.createAddressWorld(location, radius, name, intentKey.current, style);
       intentKey.current = crypto.randomUUID();
       onCreated(created.world_id);
     } catch (e) {
@@ -210,6 +211,19 @@ export function AddressCreate({ onCreated }: { onCreated: (worldId: string) => v
             onChange={(e) => setManual({ ...manual, lat: e.target.value })} /></label>
         </div>
       )}
+      <fieldset className="wf-style" data-testid="wf-place-style">
+        <legend>Rendu</legend>
+        <label>
+          <input type="radio" name="wf-place-style" checked={style === "stylized"}
+            onChange={() => setStyle("stylized")} />
+          Stylisé (jeu) <span className="wf-small wf-muted">— tracé mesuré, dessin coloré</span>
+        </label>
+        <label>
+          <input type="radio" name="wf-place-style" checked={style === "photo"}
+            onChange={() => setStyle("photo")} />
+          Photo aérienne <span className="wf-small wf-muted">— sol et toits photographiés</span>
+        </label>
+      </fieldset>
       <div className="wf-create-row">
         <label className="wf-radius">
           Rayon : {radius} m

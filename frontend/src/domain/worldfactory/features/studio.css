@@ -219,6 +219,9 @@ div.wf-qa-shot { display: grid; place-items: center; }
 .wf-candidate { display: flex; gap: 8px; align-items: baseline; cursor: pointer; }
 .wf-candidate-off { opacity: .5; cursor: not-allowed; }
 .wf-radius { display: grid; gap: 4px; font-weight: 600; }
+.wf-style { display: flex; flex-wrap: wrap; gap: 6px 18px; border: 0; padding: 0; margin: 4px 0 0; }
+.wf-style legend { font-weight: 600; padding: 0; margin-bottom: 4px; }
+.wf-style label { display: flex; gap: 6px; align-items: baseline; }
 .wf-warn { color: var(--wf-amber); }
 .wf-real-place { border: 1px solid var(--wf-border); border-radius: 8px; padding: 8px 10px; margin-bottom: 10px; }
 .wf-attribution { margin: 4px 0; padding-left: 16px; }
