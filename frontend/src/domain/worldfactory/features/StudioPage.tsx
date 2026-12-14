@@ -537,7 +537,7 @@ function EntityDetails({ entity }: { entity: SceneEntity }) {
     label?: string; provenance?: ProvenanceRecord[];
     geo?: { source_feature_id?: string; usage?: string; floors?: number | null; clipped?: boolean };
     road?: { width_m?: number; nature?: string; name?: string | null };
-    terrain?: { h0_m?: number; relief_m?: number; spacing_m?: number; flat?: boolean };
+    terrain?: { h0_m?: number; relief_m?: number; spacing_m?: number; flat?: boolean; imagery?: string | null };
     detail?: {
       simplified?: boolean; roof?: "hip" | "flat"; eave_m?: number; roof_rise_m?: number;
       wall_material?: string | null; roof_material?: string | null; party_walls?: number;
@@ -584,6 +584,12 @@ function EntityDetails({ entity }: { entity: SceneEntity }) {
         <><dt>Relief</dt><dd>
           {components.terrain.flat ? "plat (relief indisponible)"
             : `${components.terrain.relief_m} m de dénivelé, pas de ${components.terrain.spacing_m?.toFixed(2)} m`}
+        </dd></>
+      )}
+      {components.terrain && components.terrain.imagery !== undefined && (
+        <><dt>Sol</dt><dd>
+          {components.terrain.imagery ? `photo aérienne réelle (${components.terrain.imagery})`
+            : "uni (photo aérienne indisponible)"}
         </dd></>
       )}
       {components.provenance && components.provenance.length > 0 && (

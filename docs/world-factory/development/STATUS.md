@@ -1,13 +1,36 @@
 # État du développement — terralyo (World Factory sur châssis GitSky)
 
-- Jalon courant : **M7 en cours : D033 et D034 livrés en local (non commités), D035 à faire**. Un prompt devient un brief validé (interprète local gratuit, ou modèle du llm-proxy sous plafond), qui pilote le générateur de village ; ce qui n'est pas pris en charge est listé. M6 livré et déployé.
+- Jalon courant : **M7 en cours : D033 et D034 livrés et déployés (424fbea), D035 à faire**. Un prompt devient un brief validé (interprète local gratuit, ou modèle du llm-proxy sous plafond), qui pilote le générateur de village ; ce qui n'est pas pris en charge est listé. M6 livré et déployé.
 - Mode runtime : LOCAL_ONLY par défaut. Modèles payants seulement via le llm-proxy de la flotte, sur autorisation explicite avec un plafond par monde (au plus 2 USD), un plafond du tenant (10 USD) et le budget du jeton du proxy. Aucune clé dans le dépôt.
 - Adaptations au châssis : [ADR-terralyo-0001](ADR-terralyo-0001-chassis.md). Les règles du châssis (`AGENTS.md`, `MODULES.md` racine) priment.
 - Accès : studio `/studio` derrière connexion, `WF_MIN_ROLE=admin`.
 
 ## Journal des sessions
 
-### 2026-12-14 (suite) — Claude Code (Opus 5.5) — D033–D034 (M7) — statut : livré en local, non commité ; D035 à faire
+### 2026-12-14 (suite 2) — Claude Code (Opus 5.5) — M6 : sol en photographie aérienne IGN — statut : livré en local, non commité
+**Livré** (décision : [ADR-terralyo-0006 § 6 ter](ADR-terralyo-0006-m6-address-real-place.md))
+- Nouvelle étape `fetch_ortho` (BD ORTHO 20 cm, WMS-Raster Géoplateforme, Licence
+  Ouverte 2.0) en parallèle des trois autres ; photo drapée sur le relief, embarquée
+  dans le GLB du terrain (`generators/glb.py` sait maintenant écrire une texture et
+  un `alphaMode`).
+- Voies BD TOPO en voile translucide au-dessus de la photo ; opaques sans photo.
+- Provenance `ground_appearance` (observé / inconnu), ligne d'attribution, limite
+  « bâtiments hauts inclinés sur la photo » ; inspecteur : ligne « Sol ».
+- Repli explicite : service en panne ou réponse XML → sol uni, couche dans
+  `unavailable`.
+
+**Vérifié**
+- `pytest tests` : 133 passés, 4 ignorés (2 nouveaux cas : photo indisponible en
+  HTTP 400 et en XML 200 ; le test principal vérifie la texture et le voile).
+- Réel (`WF_GEO_LIVE=1`, Capitole, rayon 50 m) : 14 s, photo 600 px de 60 Ko
+  téléchargée en 0,9 s.
+- E2E `m6-address` réel : passé ; capture `evidence/M6/capitole-live.png`
+  (pavage de la place et barnums du marché visibles).
+
+**Limites** : photo du jour de prise de vue (ombres, voitures) ; toits et façades
+encore non texturés par la photo (décalage des bâtiments hauts à traiter d'abord).
+
+### 2026-12-14 (suite) — Claude Code (Opus 5.5) — D033–D034 (M7) — statut : livré, commité (424fbea) et déployé ; D035 à faire
 **Livré** (décisions : [ADR-terralyo-0007](ADR-terralyo-0007-m7-agent-runtime.md))
 - Registre de skills (D033, `planner/skills.py`, `GET /skills`) :
   - un manifeste par handler ;

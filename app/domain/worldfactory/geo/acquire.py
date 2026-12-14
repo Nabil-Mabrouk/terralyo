@@ -33,6 +33,14 @@ GRID_MIN_SPACING_M = 2.0
 GRID_MAX_SIDE = 70
 # Points per altimetry GET (URL length; the service refuses ~10 kB URLs with 414).
 ALTI_CHUNK = 250
+# Aerial photograph (BD ORTHO): 20 cm per pixel, at most 2048 px per side.
+WMS_PATH = "/wms-r/wms"
+ORTHO_LAYER = "HR.ORTHOIMAGERY.ORTHOPHOTOS"
+ORTHO_PIXEL_M = 0.2
+ORTHO_MAX_PX = 2048
+ORTHO_MAX_BYTES = 8 * 1024 * 1024
+JSON = "application/json"
+JPEG = "image/jpeg"
 
 LAYERS = {
     "buildings": ("ign-bdtopo", "BDTOPO_V3:batiment"),
@@ -73,6 +81,15 @@ def relief_descriptor(area: dict) -> dict:
     return {"source_id": "ign-rgealti", "dataset": ALTI_RESOURCE, "kind": "elevation-grid",
             "path": ALTI_PATH, "crs": aoi_mod.PROJECTED, "grid": relief_grid(area),
             "format": "application/json"}
+
+
+def ortho_descriptor(area: dict) -> dict:
+    bbox = area["bbox_projected"]
+    side = bbox[2] - bbox[0]
+    pixels = max(64, min(ORTHO_MAX_PX, math.ceil(side / ORTHO_PIXEL_M)))
+    return {"source_id": "ign-bdortho", "dataset": ORTHO_LAYER, "kind": "image", "layer": "ortho",
+            "path": WMS_PATH, "crs": aoi_mod.PROJECTED, "bbox": [round(v, 2) for v in bbox],
+            "width": pixels, "height": pixels, "format": JPEG}
 
 
 def cache_key(descriptor: dict) -> str:
@@ -134,6 +151,24 @@ async def _download_relief(descriptor: dict) -> tuple[dict, str | None]:
              "elevations": elevations}, None)
 
 
+async def _download_image(descriptor: dict) -> bytes:
+    """WMS GetMap. An error comes back as XML with HTTP 200: only a JPEG is accepted."""
+    body, headers = await fetch.get_bytes(descriptor["source_id"], descriptor["path"], {
+        "SERVICE": "WMS", "VERSION": "1.3.0", "REQUEST": "GetMap",
+        "LAYERS": descriptor["dataset"], "STYLES": "", "CRS": descriptor["crs"],
+        "BBOX": ",".join(f"{v:.2f}" for v in descriptor["bbox"]),
+        "WIDTH": descriptor["width"], "HEIGHT": descriptor["height"],
+        "FORMAT": descriptor["format"]}, max_bytes=ORTHO_MAX_BYTES)
+    if not (body[:3] == b"\xff\xd8\xff" and body.rstrip(b"\x00")[-2:] == b"\xff\xd9"):
+        kind = headers.get("content-type", "inconnu")
+        raise AcquisitionError(f"image aérienne invalide (réponse {kind})")
+    return body
+
+
+def _decode(raw: bytes, media_type: str):
+    return raw if media_type != JSON else json.loads(raw)
+
+
 async def acquire(db: AsyncSession, tenant_id: str, world_id: str, descriptor: dict) -> Acquired:
     """Return the cached acquisition for this descriptor, or download and store it."""
     key = cache_key(descriptor)
@@ -142,25 +177,29 @@ async def acquire(db: AsyncSession, tenant_id: str, world_id: str, descriptor: d
     ).scalar_one_or_none()
     if existing is not None:
         blob = await db.get(Blob, existing.sha256)
-        data = json.loads(await read_blob_bytes(db, blob))
+        data = _decode(await read_blob_bytes(db, blob), existing.media_type)
         await grant_world_blobs(db, tenant_id, world_id, {existing.sha256})
         await db.commit()
         return Acquired(existing, data, reused=True)
 
+    media_type = JSON
     if descriptor["kind"] == "wfs":
         data, updated = await _download_wfs(descriptor)
         count = len(data["features"])
     elif descriptor["kind"] == "elevation-grid":
         data, updated = await _download_relief(descriptor)
         count = len(data["elevations"])
+    elif descriptor["kind"] == "image":
+        data, updated, count, media_type = await _download_image(descriptor), None, 1, JPEG
     else:
         raise AcquisitionError(f"type d'acquisition inconnu : {descriptor['kind']}")
-    raw = json.dumps(data, separators=(",", ":"), sort_keys=True).encode()
-    stored = await put_blob(db, raw, "application/json")
+    raw = data if media_type != JSON else \
+        json.dumps(data, separators=(",", ":"), sort_keys=True).encode()
+    stored = await put_blob(db, raw, media_type)
     record = GeoAcquisition(
         tenant_id=tenant_id, world_id=world_id, source_id=descriptor["source_id"],
         dataset=descriptor["dataset"], request=descriptor, cache_key=key,
-        sha256=stored["sha256"], media_type="application/json", size_bytes=len(raw),
+        sha256=stored["sha256"], media_type=media_type, size_bytes=len(raw),
         feature_count=count, source_updated=updated, status="complete")
     db.add(record)
     await grant_world_blobs(db, tenant_id, world_id, {stored["sha256"]})
@@ -172,12 +211,13 @@ async def acquire(db: AsyncSession, tenant_id: str, world_id: str, descriptor: d
     return Acquired(record, data, reused=False)
 
 
-async def load(db: AsyncSession, tenant_id: str, acquisition_id: str) -> tuple[GeoAcquisition, dict]:
+async def load(db: AsyncSession, tenant_id: str, acquisition_id: str):
+    """(record, data): a dict for JSON acquisitions, the raw bytes for an image."""
     record = (await db.execute(select(GeoAcquisition).where(
         GeoAcquisition.id == acquisition_id, GeoAcquisition.tenant_id == tenant_id))
     ).scalar_one()
     blob = await db.get(Blob, record.sha256)
-    return record, json.loads(await read_blob_bytes(db, blob))
+    return record, _decode(await read_blob_bytes(db, blob), record.media_type)
 
 
 def acquisition_wire(record: GeoAcquisition) -> dict:

@@ -16,6 +16,9 @@ _ELEMENT_ARRAY_BUFFER = 34963
 _FLOAT = 5126
 _UNSIGNED_SHORT = 5123
 _UNSIGNED_INT = 5125
+_LINEAR = 9729
+_LINEAR_MIPMAP_LINEAR = 9987
+_CLAMP_TO_EDGE = 33071
 
 
 @dataclass
@@ -24,6 +27,11 @@ class Material:
     roughness: float = 0.9
     metallic: float = 0.0
     name: str = "material"
+    # Embedded base colour image (JPEG or PNG bytes), sampled with TEXCOORD_0.
+    texture: bytes | None = None
+    texture_mime: str = "image/jpeg"
+    # glTF alphaMode: None keeps the default (OPAQUE), "BLEND" uses base_color alpha.
+    alpha_mode: str | None = None
 
 
 @dataclass
@@ -134,7 +142,9 @@ def encode_glb(parts: list[MeshPart]) -> bytes:
 
     for part in parts:
         key = (part.material.name, part.material.base_color, part.material.roughness,
-               part.material.metallic)
+               part.material.metallic, part.material.texture, part.material.alpha_mode)
+        if part.material.texture is not None and part.uvs is None:
+            raise ValueError("a textured material needs uvs")
         if key not in material_index:
             material_index[key] = len(materials)
             materials.append(part.material)
@@ -169,6 +179,22 @@ def encode_glb(parts: list[MeshPart]) -> bytes:
         primitives.append({"attributes": attributes,
                            "indices": len(accessors) - 1,
                            "material": material_index[key]})
+    images: list[dict] = []
+    material_docs: list[dict] = []
+    for m in materials:
+        pbr: dict = {"baseColorFactor": list(m.base_color), "metallicFactor": m.metallic,
+                     "roughnessFactor": m.roughness}
+        if m.texture is not None:
+            while len(binary) % 4:
+                binary.append(0)
+            views.append({"buffer": 0, "byteOffset": len(binary), "byteLength": len(m.texture)})
+            binary.extend(m.texture)
+            images.append({"bufferView": len(views) - 1, "mimeType": m.texture_mime})
+            pbr["baseColorTexture"] = {"index": len(images) - 1}
+        doc: dict = {"name": m.name, "pbrMetallicRoughness": pbr}
+        if m.alpha_mode:
+            doc["alphaMode"] = m.alpha_mode
+        material_docs.append(doc)
     while len(binary) % 4:
         binary.append(0)
 
@@ -178,17 +204,16 @@ def encode_glb(parts: list[MeshPart]) -> bytes:
         "scenes": [{"nodes": [0]}],
         "nodes": [{"mesh": 0}],
         "meshes": [{"primitives": primitives}],
-        "materials": [
-            {"name": m.name,
-             "pbrMetallicRoughness": {"baseColorFactor": list(m.base_color),
-                                      "metallicFactor": m.metallic,
-                                      "roughnessFactor": m.roughness}}
-            for m in materials
-        ],
+        "materials": material_docs,
         "buffers": [{"byteLength": len(binary)}],
         "bufferViews": views,
         "accessors": accessors,
     }
+    if images:
+        document["images"] = images
+        document["samplers"] = [{"magFilter": _LINEAR, "minFilter": _LINEAR_MIPMAP_LINEAR,
+                                 "wrapS": _CLAMP_TO_EDGE, "wrapT": _CLAMP_TO_EDGE}]
+        document["textures"] = [{"sampler": 0, "source": i} for i in range(len(images))]
     json_chunk = json.dumps(document, separators=(",", ":"), sort_keys=True).encode()
     json_chunk += b" " * (-len(json_chunk) % 4)
     total = 12 + 8 + len(json_chunk) + 8 + len(binary)

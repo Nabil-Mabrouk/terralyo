@@ -98,6 +98,29 @@ Une étape `geo.detail` (« Toits, matériaux et ouvertures ») suit l'extrusion
   - Si le tenant a déjà produit une bibliothèque (M5, agent Blender), elle est réutilisée et liée à l'environnement. Sinon, les couleurs de repli s'appliquent.
 - **Choix d'écarter Blender.** Blender sur l'agent du PC aurait demandé un agent connecté pour chaque lieu réel, alors que les données suffisent à un générateur déterministe côté serveur. Les façades photoréalistes restent hors de portée sans relevé.
 
+### 6 ter. Sol en photographie aérienne (BD ORTHO, 2026-12-14)
+- Quatrième acquisition parallèle `fetch_ortho` : WMS-Raster de la Géoplateforme
+  (`/wms-r/wms`, couche `HR.ORTHOIMAGERY.ORTHOPHOTOS`, EPSG:2154, JPEG), sur la
+  même emprise que la zone, 0,20 m par pixel, au plus 2048 px de côté. Source
+  `ign-bdortho` ajoutée au registre (Licence Ouverte 2.0, attribution
+  « IGN — BD ORTHO® 20 cm ») ; même chemin HTTP sortant (hôte unique, sans
+  redirection, taille plafonnée à 8 Mo), même cache par descripteur ; le blob
+  est stocké en `image/jpeg`.
+- Le WMS répond ses erreurs en XML avec HTTP 200 : seule une réponse encadrée
+  par les marqueurs JPEG est acceptée.
+- L'image est embarquée dans le GLB du terrain (`baseColorTexture`, UV nord en
+  haut calculées depuis l'emprise projetée) : l'actif reste autonome, exportable
+  sans le studio. Champ de provenance `ground_appearance` : `observed`.
+- Sur la photo, la chaussée réelle est visible : les voies BD TOPO restent des
+  entités (sélection, navigation) mais deviennent un voile translucide
+  (`alphaMode: BLEND`, alpha 0,22).
+- Repli : service indisponible ou image invalide → sol uni, `ground_appearance`
+  `unknown`, couche listée dans `unavailable` ; le monde reste construit.
+- Limites : ombres, véhicules et passants du jour de la prise de vue ; photo non
+  « vraie ortho » : les bâtiments hauts y sont inclinés et leur toit peut
+  déborder sur le sol voisin ; date de prise de vue non renvoyée par le service.
+  Aucune IA : c'est une donnée réelle, gratuite.
+
 ### 7. Provenance par champ, nouvelle opération `provenance.set`
 - **Classes.** Chaque champ porte une classe : `observed` (mesuré), `derived` (dérivé), `estimated` (estimé), `fictional` (fictif) ou `unknown` (inconnu), avec la source et la date de mise à jour.
 - **Composant `provenance` des entités.** Il couvre l'emprise, la hauteur, l'altitude de base, la hauteur et la forme du toit, les matériaux des murs et du toit, les étages et la façade (disposition fictive).

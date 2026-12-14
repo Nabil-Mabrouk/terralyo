@@ -71,6 +71,10 @@ async def test_real_address_world_from_ign(client):
         return out
 
     terrain = next(e for e in entities if e["entity_id"] == "terrain")["components"]["terrain"]
+    # Ground: the real aerial photograph (BD ORTHO), a JPEG of 20 cm pixels.
+    assert terrain["imagery"] == "BD ORTHO 20 cm", scene["provenance"]["unavailable"]
+    ortho = next(a for a in acquisitions if a.source_id == "ign-bdortho")
+    assert ortho.media_type == "image/jpeg" and ortho.size_bytes > 10_000
     summary = {
         "place": candidate["label"], "candidate_precision": candidate["precision"],
         "aoi": ids["aoi"], "elapsed_s": round(elapsed, 1),

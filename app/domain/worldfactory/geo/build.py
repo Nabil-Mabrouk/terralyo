@@ -55,6 +55,17 @@ LIGHT = Material((0.62, 0.64, 0.66, 1.0), roughness=0.8, name="geo-light-structu
 ROOF = Material((0.36, 0.34, 0.33, 1.0), roughness=0.85, name="geo-roof-flat")
 ASPHALT = Material((0.20, 0.20, 0.21, 1.0), roughness=0.85, name="geo-road")
 PATH = Material((0.55, 0.50, 0.42, 1.0), roughness=0.95, name="geo-path")
+# Over an aerial photograph the real roadway is visible in the image: the road
+# entities stay (selection, navigation) as a light translucent veil.
+ASPHALT_OVER_IMAGERY = Material((0.20, 0.20, 0.21, 0.22), roughness=0.85,
+                                name="geo-road-veil", alpha_mode="BLEND")
+PATH_OVER_IMAGERY = Material((0.55, 0.50, 0.42, 0.22), roughness=0.95,
+                             name="geo-path-veil", alpha_mode="BLEND")
+
+
+def ortho_material(image: bytes) -> Material:
+    """Ground draped with the aerial photograph (IGN BD ORTHO), unaltered colours."""
+    return Material((1.0, 1.0, 1.0, 1.0), roughness=1.0, name="geo-ground-ortho", texture=image)
 
 
 class BuildError(ValueError):
@@ -163,14 +174,26 @@ def make_terrain(area: dict, relief: dict | None, fallback_h0: float | None = No
     return terrain
 
 
-def terrain_glb(terrain: Terrain) -> bytes:
+def terrain_glb(terrain: Terrain, ortho: bytes | None = None,
+                ortho_bbox: list[float] | None = None) -> bytes:
+    """Terrain mesh; with `ortho`, the image covering `ortho_bbox` (projected
+    min_e, min_n, max_e, max_n) is draped on it (north up, no reprojection)."""
     g = terrain.grid
     cols, rows, s = g["cols"], g["rows"], g["spacing_m"]
     positions: list[float] = []
     normals: list[float] = []
+    uvs: list[float] | None = [] if ortho is not None else None
+    if ortho is not None and not ortho_bbox:
+        raise ValueError("an aerial image needs its bbox")
     for r in range(rows):
         for c in range(cols):
             positions.extend(round(v, 4) for v in terrain.local_vertex(r, c))
+            if uvs is not None:
+                e = g["min_e"] + c * s
+                n = g["min_n"] + r * s
+                min_e, min_n, max_e, max_n = ortho_bbox  # type: ignore[misc]
+                uvs.extend((round((e - min_e) / (max_e - min_e), 6),
+                            round((max_n - n) / (max_n - min_n), 6)))
             # Central differences; local z = -north, so dh/dz = -dh/dn.
             h = terrain.heights
             hl = h[r * cols + max(c - 1, 0)]
@@ -188,7 +211,8 @@ def terrain_glb(terrain: Terrain) -> bytes:
             i00, i01 = r * cols + c, r * cols + c + 1
             i10, i11 = (r + 1) * cols + c, (r + 1) * cols + c + 1
             indices.extend((i00, i01, i11, i00, i11, i10))  # +Y facing (local z = -north)
-    return encode_glb([MeshPart(positions, normals, indices, GRASS, "terrain")])
+    material = ortho_material(ortho) if ortho is not None else GRASS
+    return encode_glb([MeshPart(positions, normals, indices, material, "terrain", uvs)])
 
 
 def terrain_triangles(terrain: Terrain) -> list[Polygon]:
@@ -420,7 +444,8 @@ class RoadPlan:
     path: bool
     components: dict
 
-    def glb(self, terrain: Terrain, tree: STRtree, triangles: list[Polygon]) -> bytes | None:
+    def glb(self, terrain: Terrain, tree: STRtree, triangles: list[Polygon],
+            over_imagery: bool = False) -> bytes | None:
         mesh = _Mesh()
         for index in tree.query(self.surface):
             tri = triangles[index]
@@ -438,7 +463,11 @@ class RoadPlan:
                     if n[1] < 0:
                         n = tuple(-v for v in n)
                     mesh.tri(*pts, n)
-        part = mesh.part(PATH if self.path else ASPHALT, "surface")
+        if over_imagery:
+            material = PATH_OVER_IMAGERY if self.path else ASPHALT_OVER_IMAGERY
+        else:
+            material = PATH if self.path else ASPHALT
+        part = mesh.part(material, "surface")
         return encode_glb([part]) if part else None
 
 

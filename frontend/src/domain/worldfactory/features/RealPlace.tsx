@@ -23,6 +23,7 @@ const FIELD_LABEL: Record<string, string> = {
   floors: "Étages",
   facade: "Façade",
   elevation: "Relief",
+  ground_appearance: "Aspect du sol",
   centerline: "Axe",
   width_m: "Largeur",
   surface: "Chaussée",

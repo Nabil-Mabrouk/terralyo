@@ -43,6 +43,7 @@ test("real address: choose the point, watch the place build, read its provenance
   const panel = page.getByTestId("wf-real-place");
   await expect(panel).toContainText("IGN — BD TOPO®, mise à jour");
   await expect(panel).toContainText("IGN — RGE ALTI®");
+  await expect(panel).toContainText("IGN — BD ORTHO®");
   await expect(panel).toContainText("EPSG:2154");
   await page.waitForTimeout(2000); // let the change highlight fade
   await page.screenshot({ path: `${EVIDENCE}/capitole-live.png` });
@@ -65,4 +66,7 @@ test("real address: choose the point, watch the place build, read its provenance
   await page.locator(".wf-tree button", { hasText: "Relief réel" }).click();
   await expect(page.getByTestId("wf-inspector")).toContainText("dénivelé");
   await expect(provenance).toContainText("RGE ALTI");
+  await expect(page.getByTestId("wf-inspector")).toContainText("photo aérienne réelle");
+  await expect(provenance).toContainText("Aspect du sol");
+  await expect(provenance).toContainText("photographie aérienne BD ORTHO");
 });

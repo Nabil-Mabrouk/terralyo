@@ -261,6 +261,7 @@ from sqlalchemy import select  # noqa: E402
 from app.core.database import SessionLocal  # noqa: E402
 from app.domain.worldfactory import protocol  # noqa: E402
 from app.domain.worldfactory.generators import gameplay  # noqa: E402
+from app.domain.worldfactory.generators.glb import parse_glb  # noqa: E402
 from app.domain.worldfactory.geo import acquire, build  # noqa: E402
 from app.domain.worldfactory.models import GeoAcquisition, Task  # noqa: E402
 from tests.domain.conftest import drain_worker  # noqa: E402
@@ -333,6 +334,10 @@ ROADS = [
 ]
 
 
+# Not decodable, but framed like a JPEG: the pipeline checks the markers only.
+FAKE_JPEG = b"\xff\xd8\xff\xe0" + bytes(range(256)) * 4 + b"\xff\xd9"
+
+
 class SyntheticIGN:
     """Answers like the Géoplateforme, computed from the fixture above."""
 
@@ -340,6 +345,7 @@ class SyntheticIGN:
         self.requests: list[httpx.Request] = []
         self.fail: dict[str, int] = {}  # path prefix -> HTTP status to return
         self.nodata = True
+        self.ortho: httpx.Response | None = None  # replaces the aerial image answer
 
     def handler(self, request: httpx.Request) -> httpx.Response:
         self.requests.append(request)
@@ -357,6 +363,12 @@ class SyntheticIGN:
                 nodata = self.nodata and e - E0 > 55 and n - N0 > 55
                 out.append(-99999.0 if nodata else round(ground(e, n), 2))
             return httpx.Response(200, json={"elevations": out})
+        if path == "/wms-r/wms":
+            assert params["CRS"] == "EPSG:2154" and params["REQUEST"] == "GetMap"
+            assert params["LAYERS"] == "HR.ORTHOIMAGERY.ORTHOPHOTOS"
+            assert params["WIDTH"] == params["HEIGHT"] == "600"  # 120 m at 0.2 m
+            return self.ortho or httpx.Response(200, content=FAKE_JPEG,
+                                                headers={"content-type": "image/jpeg"})
         if path == "/wfs/ows":
             assert params["SRSNAME"] == "EPSG:2154" and params["BBOX"].endswith("EPSG::2154")
             features = BUILDINGS if params["TYPENAMES"] == "BDTOPO_V3:batiment" else ROADS
@@ -442,6 +454,19 @@ async def test_address_world_from_offline_fixture(client, ign):
     relief = provenance_of(terrain, "elevation")
     assert relief["classification"] == "derived" and "complétés" in relief["method"]
     assert relief["source_id"] == "ign-rgealti" and relief["license_ref"] == "etalab-2.0"
+    # Ground: the real aerial photograph, embedded in the terrain mesh, UVs north up.
+    ground_ = provenance_of(terrain, "ground_appearance")
+    assert ground_["classification"] == "observed" and ground_["source_id"] == "ign-bdortho"
+    assert "0.20 m par pixel" in ground_["method"]
+    assert terrain["components"]["terrain"]["imagery"] == "BD ORTHO 20 cm"
+    terrain_glb = await client.get(
+        f"/api/wf/v1/blobs/{scene['assets'][terrain['asset_ref']]['sha256']}", headers=headers)
+    document = parse_glb(terrain_glb.content)
+    assert document["images"][0]["mimeType"] == "image/jpeg"
+    assert FAKE_JPEG in terrain_glb.content
+    material = document["materials"][0]
+    assert material["pbrMetallicRoughness"]["baseColorTexture"] == {"index": 0}
+    assert "TEXCOORD_0" in document["meshes"][0]["primitives"][0]["attributes"]
 
     # Buildings: one entity per kept feature, ids from the source, CRS and frame exact.
     buildings = {eid: e for eid, e in entities.items() if eid.startswith("bati-")}
@@ -469,6 +494,11 @@ async def test_address_world_from_offline_fixture(client, ign):
     assert sorted(roads) == ["voie-000000000001", "voie-000000000002"]
     assert provenance_of(roads["voie-000000000001"], "width_m")["classification"] == "observed"
     assert provenance_of(roads["voie-000000000002"], "width_m")["classification"] == "estimated"
+    # Over the photograph, roads are a translucent veil (the real roadway shows through).
+    road_glb = await client.get(
+        f"/api/wf/v1/blobs/{scene['assets'][roads['voie-000000000001']['asset_ref']]['sha256']}",
+        headers=headers)
+    assert parse_glb(road_glb.content)["materials"][0]["alphaMode"] == "BLEND"
 
     # Spawn: on the street, outside every footprint, grounded on the slope.
     spawn = entities["spawn-point"]
@@ -481,12 +511,16 @@ async def test_address_world_from_offline_fixture(client, ign):
     world = scene["provenance"]
     assert world["mode"] == "real_address" and world["aoi"]["origin"]["h"] == terrain[
         "components"]["terrain"]["h0_m"]
-    assert sorted(s["layer"] for s in world["sources"]) == ["buildings", "relief", "roads"]
+    assert sorted(s["layer"] for s in world["sources"]) == ["buildings", "ortho", "relief",
+                                                            "roads"]
+    assert world["ground_imagery"] == "observed" and world["unavailable"] == []
     assert all(s["license_ref"] == "etalab-2.0" for s in world["sources"])
     # One line per dataset, with its latest update (roads 2026-02-02 < buildings 2026-03-02).
     assert world["attribution"] == [
         "IGN — RGE ALTI®, mise à jour : 2024, production arrêtée (Licence Ouverte 2.0)",
         "IGN — BD TOPO®, mise à jour : 2026-03-02 (Licence Ouverte 2.0)",
+        "IGN — BD ORTHO® 20 cm (couche HR.ORTHOIMAGERY.ORTHOPHOTOS), date de mise à jour "
+        "non communiquée (Licence Ouverte 2.0)",
     ]
     assert world["classification_counts"]["buildings.height.observed"] == 3
 
@@ -517,9 +551,11 @@ async def test_address_world_from_offline_fixture(client, ign):
     # Raw data is cached and readable through the world (ACL).
     async with SessionLocal() as db:
         records = (await db.execute(select(GeoAcquisition))).scalars().all()
-    assert len(records) == 3
-    raw = await client.get(f"/api/wf/v1/blobs/{records[0].sha256}", headers=headers)
-    assert raw.status_code == 200
+    assert len(records) == 4
+    for record in records:
+        raw = await client.get(f"/api/wf/v1/blobs/{record.sha256}", headers=headers)
+        assert raw.status_code == 200
+        assert raw.headers["content-type"].startswith(record.media_type)
 
 
 async def test_same_place_twice_downloads_once(client, ign):
@@ -531,7 +567,7 @@ async def test_same_place_twice_downloads_once(client, ign):
     assert len(ign.requests) == first  # every acquisition reused from the cache
     tasks = await run_tasks(ids["run_id"])
     assert all(tasks[k].result["reused"] for k in ("fetch_relief", "fetch_buildings",
-                                                   "fetch_roads"))
+                                                   "fetch_roads", "fetch_ortho"))
     assert all(t.status == "succeeded" for t in tasks.values())
 
 
@@ -551,6 +587,38 @@ async def test_relief_unavailable_falls_back_to_flat_and_says_so(client, ign):
     assert scene["provenance"]["unavailable"][0]["layer"] == "relief"
     assert all(provenance_of(e, "base_altitude_m")["classification"] == "estimated"
                for eid, e in by_id(scene).items() if eid.startswith("bati-"))
+
+
+@pytest.mark.parametrize("failure", ["http", "xml"])
+async def test_aerial_photo_unavailable_gives_plain_ground_and_says_so(client, ign, failure):
+    _, headers = await make_user("geo@example.com")
+    if failure == "http":
+        ign.fail["/wms-r/"] = 400  # not retryable
+    else:  # a WMS error document served with HTTP 200
+        ign.ortho = httpx.Response(200, content=b"<ServiceExceptionReport/>",
+                                   headers={"content-type": "text/xml"})
+    ids = await create_address_world(client, headers)
+    tasks = await run_tasks(ids["run_id"])
+    assert all(t.status == "succeeded" for t in tasks.values()), \
+        {k: (t.status, t.error) for k, t in tasks.items()}
+    scene = await get_snapshot(client, headers, ids)
+    terrain = by_id(scene)["terrain"]
+    ground_ = provenance_of(terrain, "ground_appearance")
+    assert ground_["classification"] == "unknown" and "indisponible" in ground_["method"]
+    assert terrain["components"]["terrain"]["imagery"] is None
+    assert scene["provenance"]["ground_imagery"] == "unavailable"
+    assert [u["layer"] for u in scene["provenance"]["unavailable"]] == ["ortho"]
+    if failure == "xml":
+        assert "image aérienne invalide" in scene["provenance"]["unavailable"][0]["reason"]
+    document = parse_glb((await client.get(
+        f"/api/wf/v1/blobs/{scene['assets'][terrain['asset_ref']]['sha256']}",
+        headers=headers)).content)
+    assert "images" not in document
+    road = by_id(scene)["voie-000000000001"]
+    road_doc = parse_glb((await client.get(
+        f"/api/wf/v1/blobs/{scene['assets'][road['asset_ref']]['sha256']}",
+        headers=headers)).content)
+    assert "alphaMode" not in road_doc["materials"][0]  # opaque roads without the photo
 
 
 async def test_buildings_unavailable_fails_explicitly(client, ign):

@@ -70,6 +70,17 @@ SOURCES: dict[str, Source] = {s.source_id: s for s in (
         provider_rate_limit_per_s=5,
         note="Plus mis à jour depuis 2024 ; zones ZICAD sans donnée (-99999).",
     ),
+    Source(
+        source_id="ign-bdortho",
+        name="BD ORTHO® (WMS-Raster Géoplateforme)",
+        licensor="IGN",
+        dataset="BD ORTHO® 20 cm (couche HR.ORTHOIMAGERY.ORTHOPHOTOS)",
+        license_ref=LICENCE_OUVERTE_2, license_url=LICENCE_URL,
+        dataset_url="https://www.data.gouv.fr/datasets/bd-ortho-r",
+        provider_rate_limit_per_s=10,
+        note="Photographie aérienne ; date de prise de vue par département, non "
+             "renvoyée par le service.",
+    ),
 )}
 
 # A point typed or clicked by the user, not produced by a geocoder.

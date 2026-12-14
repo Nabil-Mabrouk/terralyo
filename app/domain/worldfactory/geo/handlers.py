@@ -1,6 +1,7 @@
 """Task handlers of the address -> world pipeline (D031), run by the server CPU worker.
 
-DAG (geo.plan): three cached acquisitions in parallel, then terrain, roads,
+DAG (geo.plan): four cached acquisitions in parallel (relief, buildings,
+roads, aerial photograph), then terrain draped with the photograph, roads,
 buildings (volumes), building detail (roofs, materials, openings: D032),
 world provenance, spawn, and the play gate. Each build stage is a
 revision of its own, so the place appears step by step in the studio.
@@ -24,6 +25,8 @@ from app.domain.worldfactory.runs import TaskContext, TaskOutcome
 GEN = f"{build.GENERATOR_ID}@{build.GENERATOR_VERSION}"
 DETAIL_GEN = f"{build.GENERATOR_ID}.detail@{detail.DETAIL_VERSION}"
 LIBRARY_CATEGORY = "material/library"  # jobs.OUTPUTS["materials"]
+# Layers whose absence degrades the world instead of failing it.
+FALLBACKS = {"relief": "flat_terrain", "ortho": "plain_ground"}
 
 
 def plan() -> list[dict]:
@@ -35,8 +38,10 @@ def plan() -> list[dict]:
          "weight": 2, "inputs": {"layer": "buildings"}, "timeout_seconds": fetch_timeout},
         {"key": "fetch_roads", "handler": "geo.fetch", "title": "Voies (IGN BD TOPO)",
          "weight": 1, "inputs": {"layer": "roads"}, "timeout_seconds": fetch_timeout},
-        {"key": "terrain", "handler": "geo.terrain", "title": "Relief réel",
-         "weight": 2, "depends_on": ["fetch_relief", "fetch_buildings"]},
+        {"key": "fetch_ortho", "handler": "geo.fetch", "title": "Photo aérienne (IGN BD ORTHO)",
+         "weight": 1, "inputs": {"layer": "ortho"}, "timeout_seconds": fetch_timeout},
+        {"key": "terrain", "handler": "geo.terrain", "title": "Relief réel et photo aérienne",
+         "weight": 2, "depends_on": ["fetch_relief", "fetch_buildings", "fetch_ortho"]},
         {"key": "roads", "handler": "geo.roads", "title": "Voies drapées sur le relief",
          "weight": 2, "depends_on": ["terrain", "fetch_roads"]},
         {"key": "buildings", "handler": "geo.buildings", "title": "Bâtiments extrudés",
@@ -45,7 +50,7 @@ def plan() -> list[dict]:
          "weight": 3, "depends_on": ["terrain", "fetch_buildings", "buildings"]},
         {"key": "provenance", "handler": "geo.provenance", "title": "Provenance et attribution",
          "weight": 1, "depends_on": ["terrain", "roads", "buildings", "detail", "fetch_relief",
-                                     "fetch_buildings", "fetch_roads"]},
+                                     "fetch_buildings", "fetch_roads", "fetch_ortho"]},
         {"key": "playable", "handler": "geo.playable", "title": "Point d'apparition et limites",
          "weight": 1, "depends_on": ["provenance", "terrain", "fetch_buildings", "fetch_roads"]},
         {"key": "validate", "handler": "play.validate", "title": "Validation jouable et promotion stable",
@@ -143,6 +148,8 @@ async def geo_fetch(factory: async_sessionmaker[AsyncSession], ctx: TaskContext)
         area = await _world_aoi(db, ctx)
         if layer == "relief":
             descriptor = acquire.relief_descriptor(area)
+        elif layer == "ortho":
+            descriptor = acquire.ortho_descriptor(area)
         elif layer in acquire.LAYERS:
             descriptor = acquire.wfs_descriptor(area, layer)
         else:
@@ -150,13 +157,17 @@ async def geo_fetch(factory: async_sessionmaker[AsyncSession], ctx: TaskContext)
         try:
             acquired = await acquire.acquire(db, ctx.tenant_id, ctx.world_id, descriptor)
         except acquire.AcquisitionError as exc:
+            if layer == "ortho":  # an unusable photograph: plain ground, said so
+                return TaskOutcome(result={
+                    "layer": layer, "fallback": "plain_ground", "fallback_reason": str(exc),
+                    "source_id": descriptor["source_id"], "external_cost": "0"})
             raise WFError(422, "geo_data_unusable", str(exc)) from exc
         except fetch.GeoUnavailable as exc:
             final = not exc.retryable or ctx.attempt >= 2
-            if layer == "relief" and final:
-                # Documented fallback: a flat terrain, marked estimated (never silent).
+            if layer in FALLBACKS and final:
+                # Documented fallback (flat terrain, plain ground), never silent.
                 return TaskOutcome(result={
-                    "layer": layer, "fallback": "flat_terrain",
+                    "layer": layer, "fallback": FALLBACKS[layer],
                     "fallback_reason": exc.reason, "source_id": exc.source_id,
                     "external_cost": "0"})
             if exc.retryable and not final:
@@ -177,6 +188,7 @@ async def geo_terrain(factory: async_sessionmaker[AsyncSession], ctx: TaskContex
         area = await _world_aoi(db, ctx)
         relief_record, relief = await _acquisition(db, ctx, deps["fetch_relief"])
         _, buildings = await _acquisition(db, ctx, deps["fetch_buildings"])
+        ortho_record, ortho = await _acquisition(db, ctx, deps.get("fetch_ortho") or {})
         grounds = sorted(float(f["properties"]["altitude_minimale_sol"])
                          for f in (buildings or {}).get("features", [])
                          if isinstance((f.get("properties") or {}).get("altitude_minimale_sol"),
@@ -186,8 +198,12 @@ async def geo_terrain(factory: async_sessionmaker[AsyncSession], ctx: TaskContex
         source = _source_ref(relief_record) if relief_record and not terrain.flat else None
         params = {"grid": terrain.grid, "h0": terrain.h0, "flat": terrain.flat,
                   "heights_hash": build.short_hash([round(h, 3) for h in terrain.heights])}
+        ortho_bbox = ortho_record.request["bbox"] if ortho_record else None
+        if ortho_record:
+            params["ortho"] = {"sha256": ortho_record.sha256, "bbox": ortho_bbox}
         asset_ref = f"geo-terrain-{build.short_hash(params)}@{build.GENERATOR_VERSION}"
-        descriptor, reused = await _publish(db, ctx, asset_ref, lambda: build.terrain_glb(terrain),
+        descriptor, reused = await _publish(db, ctx, asset_ref,
+                                            lambda: build.terrain_glb(terrain, ortho, ortho_bbox),
                                             "terrain/real", ["terrain", "real-place", "rge-alti"],
                                             params)
         await db.commit()
@@ -202,13 +218,27 @@ async def geo_terrain(factory: async_sessionmaker[AsyncSession], ctx: TaskContex
             f"grille RGE ALTI au pas de {terrain.grid['spacing_m']:.2f} m, interpolation plane"
             + (f" ; {terrain.filled} point(s) sans donnée complétés par voisinage"
                if terrain.filled else ""), source)
+    if ortho_record:
+        request = ortho_record.request
+        pixel_m = (request["bbox"][2] - request["bbox"][0]) / request["width"]
+        ground_prov = build.prov(
+            "ground_appearance", "observed",
+            f"photographie aérienne BD ORTHO drapée sur le relief ({request['width']} px, "
+            f"{pixel_m:.2f} m par pixel) ; date de prise de vue non renvoyée par le service",
+            _source_ref(ortho_record))
+    else:
+        reason = (deps.get("fetch_ortho") or {}).get("fallback_reason")
+        ground_prov = build.prov("ground_appearance", "unknown",
+                                 "photographie aérienne indisponible : sol uni"
+                                 + (f" ({reason})" if reason else ""))
     lows, highs = min(terrain.heights), max(terrain.heights)
     entity = _entity("terrain", asset_ref, (0.0, 0.0, 0.0), {
         "label": "Relief réel", "collision": {"shape": "mesh"},
         "terrain": {"h0_m": terrain.h0, "relief_m": round(highs - lows, 2),
                     "spacing_m": terrain.grid["spacing_m"], "flat": terrain.flat,
-                    "datum": "NGF-IGN69 (altitude orthométrique)"},
-        "provenance": [relief_prov],
+                    "datum": "NGF-IGN69 (altitude orthométrique)",
+                    "imagery": "BD ORTHO 20 cm" if ortho_record else None},
+        "provenance": [relief_prov, ground_prov],
     })
     half = area["size_m"] / 2
     return TaskOutcome(
@@ -218,13 +248,16 @@ async def geo_terrain(factory: async_sessionmaker[AsyncSession], ctx: TaskContex
             {"op": "entity.upsert", "entity": entity},
         ],
         reason=("Relief réel : " + (f"{highs - lows:.1f} m de dénivelé sur {area['size_m']:g} m"
-                                    if not terrain.flat else "terrain plat (relief indisponible)")),
+                                    if not terrain.flat else "terrain plat (relief indisponible)")
+                + (", photo aérienne IGN drapée" if ortho_record else
+                   ", sans photo aérienne")),
         impact={"entities": ["terrain"], "chunks": [build.CHUNK],
                 "aabb": {"min": [-half, lows - terrain.h0, -half],
                          "max": [half, highs - terrain.h0, half]}},
         result={"generator": GEN, "h0": terrain.h0, "flat": terrain.flat,
                 "filled": terrain.filled, "fallback_h0": fallback_h0,
                 "relief_acquisition_id": relief_record.id if relief_record else None,
+                "ortho": bool(ortho_record),
                 "classification": relief_prov["classification"], "reused": reused,
                 "external_cost": "0",
                 "duration_ms": round((time.perf_counter() - started) * 1000, 1)})
@@ -240,9 +273,10 @@ async def geo_roads(factory: async_sessionmaker[AsyncSession], ctx: TaskContext)
         plans, stats = build.plan_roads(area, roads or {}, _source_ref(record))
         triangles = build.terrain_triangles(terrain)
         tree = build.STRtree(triangles)
+        over_imagery = bool(deps["terrain"].get("ortho"))
         operations, ids, reuse = [], [], {"reused": 0, "created": 0}
         for road in plans:
-            glb = road.glb(terrain, tree, triangles)
+            glb = road.glb(terrain, tree, triangles, over_imagery)
             if glb is None:
                 continue
             params = {"feature_id": road.feature_id, "glb": build.short_hash(list(glb))}
@@ -364,7 +398,9 @@ async def geo_provenance(factory: async_sessionmaker[AsyncSession],
     area["origin"] = {**area["origin"], "h": terrain.get("h0")}
     sources, unavailable = [], []
     latest: dict[str, str | None] = {}  # one attribution line per dataset, latest update
-    for key in ("fetch_relief", "fetch_buildings", "fetch_roads"):
+    for key in ("fetch_relief", "fetch_buildings", "fetch_roads", "fetch_ortho"):
+        if key not in deps:  # plans created before the aerial photograph
+            continue
         result = deps[key]
         acquisition = result.get("acquisition")
         if not acquisition:
@@ -396,6 +432,7 @@ async def geo_provenance(factory: async_sessionmaker[AsyncSession],
         "mode": "real_address",
         "generator": GEN,
         "photorealistic": False,
+        "ground_imagery": "observed" if terrain.get("ortho") else "unavailable",
         "geographic_fidelity": "measured",
         "aoi": area,
         "sources": sources,
@@ -413,7 +450,11 @@ async def geo_provenance(factory: async_sessionmaker[AsyncSession],
             "Tours, monuments, églises, arènes : la source ne décrit que l'emprise et la "
             "hauteur ; volumes simplifiés, sans façade inventée (ex. : tour Eiffel en "
             "blocs empilés, sans piliers ni treillis).",
-            "Trottoirs, mobilier et végétation non importés.",
+            "Sol : photographie aérienne réelle (BD ORTHO) ; ombres, voitures et "
+            "passants du jour de la prise de vue compris. Les bâtiments hauts y "
+            "apparaissent légèrement inclinés : leur toit peut déborder sur le sol voisin.",
+            "Trottoirs, mobilier et végétation non modélisés en 3D (visibles seulement "
+            "sur la photo du sol).",
             "Ponts posés sur le relief ; tunnels exclus.",
             "Intérieurs fictifs ou absents.",
         ],
