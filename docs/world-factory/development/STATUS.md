@@ -7,7 +7,7 @@
 
 ## Journal des sessions
 
-### 2026-12-14 (suite 4) — Claude Code (Opus 5.5) — M6 : toits en photographie aérienne — statut : livré en local, non commité
+### 2026-12-14 (suite 4) — Claude Code (Opus 5.5) — M6 : toits en photographie aérienne — statut : livré, commité (b6bc5c4) et poussé ; déploiement à confirmer en production (toits en photo)
 **Livré** (décision : [ADR-terralyo-0006 § 6 quinquies](ADR-terralyo-0006-m6-address-real-place.md))
 - `geo/imagery.py` mesure l'inclinaison de la prise de vue sur la photo (alignement
   des contours des toits), puis découpe un extrait de photo par toit, à l'endroit où
