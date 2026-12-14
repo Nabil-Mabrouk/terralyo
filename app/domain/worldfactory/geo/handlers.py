@@ -345,6 +345,8 @@ async def geo_detail(factory: async_sessionmaker[AsyncSession], ctx: TaskContext
         operations=operations,
         reason=(f"{len(ids)} bâtiment(s) habillé(s) : {pitched} toit(s) à pans mesuré(s), "
                 f"{known} matériau(x) de mur connu(s)"
+                + (f", {stats['simplified']} volume(s) simplifié(s) (tour, monument…)"
+                   if stats.get("simplified") else "")
                 + (", bibliothèque PBR réutilisée" if library else "")),
         impact={"entities": ids, "chunks": [build.CHUNK], "aabb": None},
         result=result)
@@ -388,6 +390,8 @@ async def geo_provenance(factory: async_sessionmaker[AsyncSession],
         for bucket in ("height", "width", "roof", "wall_material", "roof_material", "floors"):
             for classification, n in (stats.get(bucket) or {}).items():
                 counts[f"{key}.{bucket}.{classification}"] = n
+        if stats.get("simplified"):
+            counts[f"{key}.simplified"] = stats["simplified"]
     provenance = {
         "mode": "real_address",
         "generator": GEN,
@@ -406,6 +410,9 @@ async def geo_provenance(factory: async_sessionmaker[AsyncSession],
             "cheminées et terrasses non modélisées.",
             "Fenêtres et vitrines disposées régulièrement : leur nombre d'étages est "
             "mesuré, leur position est fictive.",
+            "Tours, monuments, églises, arènes : la source ne décrit que l'emprise et la "
+            "hauteur ; volumes simplifiés, sans façade inventée (ex. : tour Eiffel en "
+            "blocs empilés, sans piliers ni treillis).",
             "Trottoirs, mobilier et végétation non importés.",
             "Ponts posés sur le relief ; tunnels exclus.",
             "Intérieurs fictifs ou absents.",

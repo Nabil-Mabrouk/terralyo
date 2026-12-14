@@ -793,3 +793,29 @@ def test_clipped_building_keeps_the_real_roof_slopes_and_closes_the_cut():
     # The wall on the cut (x = 5) rises to the roof's profile: no opening at the edge.
     cut = [p for t in triangles for p in t if abs(p[0] - 5.0) < 1e-6]
     assert max(p[1] for p in cut) == pytest.approx(10.0 + 3.0 * 1.0 / 4, abs=0.05)
+
+
+def test_towers_and_monuments_stay_honest_simplified_volumes():
+    """BD TOPO gives the Eiffel Tower as nested footprints x height ("Tour,
+    donjon"): no invented floors, windows or facade, and the shape is unknown."""
+    area, terrain = _flat_terrain()
+    source = build.SourceRef("ign-bdtopo", "v", None, "etalab-2.0")
+    base = _plan("bati-base", Polygon_([(-30, -30), (30, -30), (30, 30), (-30, 30)]),
+                 height=41.9, hauteur=41.9, nature="Tour, donjon")
+    top = _plan("bati-top", Polygon_([(-6, -6), (6, -6), (6, 6), (-6, 6)]), height=286.4,
+                hauteur=286.4, nature="Tour, donjon")
+    house = _plan("bati-house", Polygon_([(40, 0), (48, 0), (48, 8), (40, 8)]), height=9.0,
+                  hauteur=9.0, nature="Indifférenciée")
+    plans = [base, top, house]
+    for plan_ in plans:
+        plan_.components["label"] = "Bâtiment — indifférencié"
+    (b_, t_, h_), stats = detail.plan_details(area, plans, terrain, source)
+    assert stats["simplified"] == 2
+    for item in (b_, t_):
+        assert item.floors == 0 and item.components["detail"]["simplified"] is True
+        assert item.components["label"] == "Tour, donjon — volume simplifié"
+        facade = next(p for p in item.components["provenance"] if p["field"] == "facade")
+        assert facade["classification"] == "unknown" and "emboîtées" in facade["method"]
+        assert "wf/glass" not in [m["name"] for m in parse_glb_(item.glb())["materials"]]
+    assert h_.floors == 3 and h_.components["detail"]["simplified"] is False
+    assert "wf/glass" in [m["name"] for m in parse_glb_(h_.glb())["materials"]]

@@ -535,7 +535,7 @@ function EntityDetails({ entity }: { entity: SceneEntity }) {
     road?: { width_m?: number; nature?: string; name?: string | null };
     terrain?: { h0_m?: number; relief_m?: number; spacing_m?: number; flat?: boolean };
     detail?: {
-      roof?: "hip" | "flat"; eave_m?: number; roof_rise_m?: number;
+      simplified?: boolean; roof?: "hip" | "flat"; eave_m?: number; roof_rise_m?: number;
       wall_material?: string | null; roof_material?: string | null; party_walls?: number;
     };
   };
@@ -557,7 +557,10 @@ function EntityDetails({ entity }: { entity: SceneEntity }) {
       )}
       {components.geo?.floors != null && (<><dt>Étages</dt><dd>{components.geo.floors}</dd></>)}
       {components.geo?.clipped && (<><dt>Emprise</dt><dd>découpée au bord de la zone</dd></>)}
-      {components.detail && (
+      {components.detail?.simplified && (
+        <><dt>Forme</dt><dd>volume simplifié : la source ne décrit que l'emprise et la hauteur</dd></>
+      )}
+      {components.detail && !components.detail.simplified && (
         <>
           <dt>Toit</dt>
           <dd>

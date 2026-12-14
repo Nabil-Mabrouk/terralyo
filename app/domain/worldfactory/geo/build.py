@@ -38,7 +38,8 @@ ROAD_LIFT_M = 0.06
 EXCLUDED_STATES = {"En projet"}
 DETAIL_ATTRIBUTES = ("hauteur", "altitude_minimale_sol", "altitude_minimale_toit",
                      "altitude_maximale_toit", "nombre_d_etages", "materiaux_des_murs",
-                     "materiaux_de_la_toiture", "usage_1", "usage_2", "construction_legere")
+                     "materiaux_de_la_toiture", "usage_1", "usage_2", "construction_legere",
+                     "nature")
 
 # Default carriageway widths by BD TOPO road nature, when not measured (estimated).
 ROAD_WIDTH_BY_NATURE = {

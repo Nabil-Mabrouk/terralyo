@@ -93,6 +93,7 @@ Une étape `geo.detail` (« Toits, matériaux et ouvertures ») suit l'extrusion
   - Les fenêtres sont posées tous les 3 m et à chaque étage. Leur disposition est *fictive*.
   - Le rez-de-chaussée est vitré quand l'usage est « Commercial et services ».
   - Pas de fenêtre sur un mur mitoyen (une emprise voisine à moins de 0,5 m derrière lui, *dérivé*), ni sur un mur coupé au bord de la zone.
+- **Volumes simplifiés.** Pour les natures qui ne sont pas des immeubles à étages (tour ou donjon, monument, arène, église, silo…), la source ne donne que l'emprise et la hauteur. Ces objets restent des volumes simplifiés : pas d'étages ni de fenêtres inventés, façade *inconnue*, emprises emboîtées signalées. Exemple : la tour Eiffel est décrite en 4 emprises emboîtées de 41,9 à 286,4 m.
 - **Rendu.** Les matériaux portent les noms `wf/<nom>` de la bibliothèque PBR M5, avec une couleur de repli dans chaque GLB. Les UV sont métriques ; l'attribut `TEXCOORD_0` est ajouté à l'encodeur GLB en option, sans changer les actifs existants.
   - Si le tenant a déjà produit une bibliothèque (M5, agent Blender), elle est réutilisée et liée à l'environnement. Sinon, les couleurs de repli s'appliquent.
 - **Choix d'écarter Blender.** Blender sur l'agent du PC aurait demandé un agent connecté pour chaque lieu réel, alors que les données suffisent à un générateur déterministe côté serveur. Les façades photoréalistes restent hors de portée sans relevé.

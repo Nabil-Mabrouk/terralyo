@@ -1,13 +1,37 @@
 # État du développement — terralyo (World Factory sur châssis GitSky)
 
-- Jalon courant : **M6 livré (D030–D032), vérifié en local, D032 non commité**. Une adresse en France métropolitaine devient un lieu jouable : relief, voies et bâtiments mesurés par l'IGN, toits à la hauteur mesurée, matériaux des fichiers fonciers, ouvertures par étage, avec une provenance champ par champ. Fidèle, pas photoréaliste. Toujours sans IA. Prochain jalon : M7 (agent runtime, prompts).
+- Jalon courant : **M6 livré (D030–D032), déployé**. Une adresse en France métropolitaine devient un lieu jouable : relief, voies et bâtiments mesurés par l'IGN, toits à la hauteur mesurée, matériaux des fichiers fonciers, ouvertures par étage, avec une provenance champ par champ. Fidèle, pas photoréaliste. Toujours sans IA. Prochain jalon : M7 (agent runtime, prompts).
 - Mode runtime : LOCAL_ONLY, plafond externe 0 USD ; aucun appel IA, aucune clé dans le dépôt.
 - Adaptations au châssis : [ADR-terralyo-0001](ADR-terralyo-0001-chassis.md). Les règles du châssis (`AGENTS.md`, `MODULES.md` racine) priment.
 - Accès : studio `/studio` derrière connexion, `WF_MIN_ROLE=admin`.
 
 ## Journal des sessions
 
-### 2026-12-13 (suite 3) — Claude Code (Opus 5.5) — D032 (M6) : habillage des bâtiments réels — statut : livré en local, non commité
+### 2026-12-14 — Claude Code (Opus 5.5) — M6 : volumes simplifiés honnêtes (tours, monuments) — statut : livré en local, non commité
+**Constat de l'utilisateur.** La tour Eiffel ressemblait à une pile de cuves. La BD TOPO décrit la tour en 4 emprises emboîtées « Tour, donjon » de 41,9 m, 62 m, 116,4 m et 286,4 m de haut, sans forme 3D. `geo.detail` les traitait comme des immeubles : étages inventés (jusqu'à 95 niveaux de fenêtres), façade et toit.
+
+**Livré**
+- Les natures BD TOPO dont la forme n'est pas un immeuble à étages (`SIMPLIFIED_NATURES` : tour/donjon, monument, arc de triomphe, arène, silo, moulin, fort, tribune, église, chapelle, serre) deviennent des « volumes simplifiés » :
+  - sans étages, fenêtres ni vitrines ;
+  - façade classée *inconnue*, avec le motif « forme réelle non décrite par la source » ;
+  - emprises emboîtées d'une même structure signalées ;
+  - libellé « <nature> — volume simplifié ».
+- La provenance du monde gagne une limite explicite (exemple : la tour Eiffel) et un compte `detail.simplified`.
+- L'inspecteur affiche la ligne « Forme : volume simplifié ».
+
+**Commandes réellement exécutées et résultats**
+- `pytest tests/domain` (SQLite) : 118 passed, 4 skipped. `test_m6.py` passe à 31 tests, dont `test_towers_and_monuments_stay_honest_simplified_volumes`.
+- Données IGN réelles autour de la tour Eiffel (rayon de 50 m), fonctions de construction seules : 4 volumes simplifiés sans étages ; le bâtiment voisin reste un bâtiment ordinaire.
+- `tsc --noEmit` OK.
+
+**Limites**
+- La tour reste une pile de blocs pleins : aucune source ouverte utilisée ne décrit sa forme. Une forme reconnaissable demanderait :
+  - un générateur paramétrique par type de monument ;
+  - ou un modèle importé sous licence vérifiée ;
+  - ou l'assemblage par l'agent IA (M7).
+- Hors France métropolitaine (exemple : le Colisée), un lieu réel est refusé : il faudrait une autre source (OpenStreetMap, ODbL) et un ADR.
+
+### 2026-12-13 (suite 3) — Claude Code (Opus 5.5) — D032 (M6) : habillage des bâtiments réels — statut : livré, commité (9696c3f) et déployé
 **Livré** (décisions : [ADR-terralyo-0006](ADR-terralyo-0006-m6-address-real-place.md), section 6 bis)
 - Étape `geo.detail` (« Toits, matériaux et ouvertures », `app/domain/worldfactory/geo/detail.py`) entre l'extrusion et la provenance. Le DAG passe à 10 tâches.
   - Toits à la hauteur mesurée par l'IGN (*dérivée*), en croupe supposée (*estimée*), plats sous 0,8 m.

@@ -71,6 +71,14 @@ ROOF_MATERIALS = {
     "4": ("béton", Material((0.45, 0.45, 0.43, 1.0), 0.9, name="wf/plaster-grey")),
     "9": ("autres", None),
 }
+# BD TOPO natures whose real shape is not a storeyed building (towers, monuments,
+# arenas...): the source gives footprint x height only, so they stay simplified
+# volumes, announced as such: no invented floors, windows or facade.
+SIMPLIFIED_NATURES = {
+    "Tour, donjon", "Monument", "Arc de triomphe", "Arène ou théâtre antique", "Silo",
+    "Moulin à vent", "Fort, blockhaus, casemate", "Tribune", "Eglise", "Église", "Chapelle",
+    "Serre",
+}
 LAND_REGISTRY = ("codes des fichiers fonciers (DGFiP) appariés par l'IGN dans la BD TOPO ; "
                  "renseignés pour les locaux d'habitation seulement")
 
@@ -372,6 +380,20 @@ def _openings(mesh: _Mesh, wall: Wall, top: float, floors: int, shop: bool) -> N
             pane(centre - width / 2, centre + width / 2, sill, head)
 
 
+def _nested(plan: BuildingPlan, world_polys: list, owners: list, tree) -> bool:
+    """True when another footprint overlaps this one (stacked parts of one structure)."""
+    if tree is None:
+        return False
+    cx, _, cz = plan.position
+    for polygon in plan.footprint:
+        mine = translate(polygon, cx, cz)
+        for index in tree.query(mine):
+            other = world_polys[int(index)]
+            if owners[int(index)] != plan.entity_id and mine.intersection(other).area > 1.0:
+                return True
+    return False
+
+
 def plan_details(area: dict, plans: list[BuildingPlan], terrain: Terrain,
                  bdtopo: SourceRef) -> tuple[list[DetailPlan], dict]:
     """Detail every extruded building; stats count each provenance class."""
@@ -397,8 +419,15 @@ def plan_details(area: dict, plans: list[BuildingPlan], terrain: Terrain,
         roof_material, roof_label, roof_prov = material_from_code(
             a.get("materiaux_de_la_toiture"), ROOF_MATERIALS, "roof_material", bdtopo, fid,
             FALLBACK_ROOF)
+        nature = str(a.get("nature") or "")
+        simplified = nature in SIMPLIFIED_NATURES
         floors_value = a.get("nombre_d_etages")
-        if isinstance(floors_value, int) and floors_value > 0:
+        if simplified:
+            floors = 0
+            floors_prov = prov("floors", "unknown",
+                               f"nature « {nature} » : pas d'étages décrits par la source",
+                               bdtopo, fid)
+        elif isinstance(floors_value, int) and floors_value > 0:
             floors = floors_value
             floors_prov = prov("floors", "observed", f"{floors} étage(s) (BD TOPO)", bdtopo, fid)
         else:
@@ -407,7 +436,7 @@ def plan_details(area: dict, plans: list[BuildingPlan], terrain: Terrain,
                                f"{floors} étage(s) : hauteur à la gouttière ÷ 3 m (hypothèse)",
                                None, fid)
         usages = {str(a.get("usage_1") or ""), str(a.get("usage_2") or "")}
-        shop = "Commercial et services" in usages
+        shop = "Commercial et services" in usages and not simplified
         walls: list[Wall] = []
         for polygon in plan.footprint:
             polygon = orient(polygon, sign=1.0)
@@ -440,19 +469,32 @@ def plan_details(area: dict, plans: list[BuildingPlan], terrain: Terrain,
                                ("roof_material", roof_prov), ("floors", floors_prov)):
             key = record["classification"]
             stats[bucket][key] = stats[bucket].get(key, 0) + 1
-        facade_prov = prov(
-            "facade", "fictional",
-            f"fenêtres disposées régulièrement ({BAY_M:g} m de travée) sur {floors} niveau(x)"
-            + (", vitrines au rez-de-chaussée (usage commercial BD TOPO)" if shop else "")
-            + f" ; {party_walls} mur(s) mitoyen(s) aveugle(s), déduits des emprises voisines",
-            None, fid)
+        nested = _nested(plan, world_polys, owners, tree)
+        if simplified:
+            facade_prov = prov(
+                "facade", "unknown",
+                f"forme réelle non décrite par la source (nature « {nature} ») : volume "
+                "simplifié, emprise × hauteur, sans façade ni ouverture inventées"
+                + (" ; emprises emboîtées d'une même structure, empilées en blocs pleins"
+                   if nested else ""), bdtopo, fid)
+        else:
+            facade_prov = prov(
+                "facade", "fictional",
+                f"fenêtres disposées régulièrement ({BAY_M:g} m de travée) sur {floors} niveau(x)"
+                + (", vitrines au rez-de-chaussée (usage commercial BD TOPO)" if shop else "")
+                + f" ; {party_walls} mur(s) mitoyen(s) aveugle(s), déduits des emprises voisines",
+                None, fid)
+        if simplified:
+            stats["simplified"] = stats.get("simplified", 0) + 1
         provenance = [p for p in plan.components["provenance"]
                       if p["field"] not in ("roof_shape", "facade")]
         provenance += [*roof.provenance, wall_prov, roof_prov, floors_prov, facade_prov]
         components = {
             **plan.components,
+            **({"label": f"{nature} — volume simplifié"} if simplified else {}),
             "provenance": provenance,
             "detail": {
+                "simplified": simplified,
                 "generator": f"terralyo.geo.detail@{DETAIL_VERSION}",
                 "roof": "hip" if roof.rise_m > 0 else "flat",
                 "eave_m": roof.eave_m, "roof_rise_m": roof.rise_m,
@@ -466,7 +508,8 @@ def plan_details(area: dict, plans: list[BuildingPlan], terrain: Terrain,
                   "roof": roof_material.name, "floors": floors, "shop": shop,
                   "walls": short_hash([[w.ground_y, w.party, w.edge] for w in walls]),
                   "outline": short_hash([list(map(list, o.exterior.coords)) for o in plan.outline])
-                  if plan.outline else None}
+                  if plan.outline else None,
+                  **({"simplified": True} if simplified else {})}
         details.append(DetailPlan(
             entity_id=plan.entity_id, feature_id=fid, footprint=plan.footprint,
             outline=plan.outline, roof=roof,
