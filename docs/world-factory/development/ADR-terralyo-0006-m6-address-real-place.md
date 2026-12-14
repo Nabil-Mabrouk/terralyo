@@ -121,6 +121,30 @@ Une étape `geo.detail` (« Toits, matériaux et ouvertures ») suit l'extrusion
   déborder sur le sol voisin ; date de prise de vue non renvoyée par le service.
   Aucune IA : c'est une donnée réelle, gratuite.
 
+### 6 quater. Places recentrées, rayon jusqu'à 200 m (2026-12-14)
+- Pour une place, la BAN renvoie un point de type « voie » posé quelque part sur
+  la chaussée : 99 à 121 m de l'Arc de Triomphe pour la place Charles de Gaulle,
+  environ 180 m du centre pour la Concorde.
+- Au géocodage, un candidat « voie » dont le nom commence par place, placette,
+  parvis, esplanade, rond-point, square ou carrefour est recentré (au plus deux
+  par recherche) :
+  - la voie nommée BD TOPO (`voie_nommee`) de même identifiant BAN est cherchée
+    à 300 m autour du point ;
+  - les sections `troncon_de_route` de nature « Rond-point » qui la touchent
+    (5 m) sont ajoutées par une requête filtrée (`CQL_FILTER`). Raison : un
+    anneau n'est souvent nommé qu'en partie, comme l'Étoile, nommée seulement
+    dans le 16e ; l'anneau entier donne le centre, à moins d'un mètre de l'Arc ;
+  - le point devient le centre de l'emprise (`source_id` `ign-bdtopo`,
+    précision « place », distance au point BAN affichée) ;
+  - un rayon est proposé : demi-emprise + 50 m (chaussée et premières façades),
+    arrondi à 5 m, entre 30 et 200 m.
+- En cas d'échec (service, géométrie absente), le point BAN est gardé avec sa
+  mention « vérifier le point ».
+- Rayon maximal porté de 100 à 200 m (carré de 420 m). Mesuré sur l'Étoile à
+  200 m : 72 s, dont 52 s pour le relief, 151 bâtiments, 122 voies, photo de
+  673 Ko. La grille de relief reste plafonnée à 70 × 70 (pas de 6 m) et la photo
+  à 2048 px (0,21 m par pixel).
+
 ### 7. Provenance par champ, nouvelle opération `provenance.set`
 - **Classes.** Chaque champ porte une classe : `observed` (mesuré), `derived` (dérivé), `estimated` (estimé), `fictional` (fictif) ou `unknown` (inconnu), avec la source et la date de mise à jour.
 - **Composant `provenance` des entités.** Il couvre l'emprise, la hauteur, l'altitude de base, la hauteur et la forme du toit, les matériaux des murs et du toit, les étages et la façade (disposition fictive).

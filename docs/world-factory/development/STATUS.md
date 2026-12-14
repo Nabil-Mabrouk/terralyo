@@ -7,7 +7,25 @@
 
 ## Journal des sessions
 
-### 2026-12-14 (suite 2) — Claude Code (Opus 5.5) — M6 : sol en photographie aérienne IGN — statut : livré en local, non commité
+### 2026-12-14 (suite 3) — Claude Code (Opus 5.5) — M6 : places recentrées, rayon jusqu'à 200 m — statut : livré en local, non commité
+**Livré** (décision : [ADR-terralyo-0006 § 6 quater](ADR-terralyo-0006-m6-address-real-place.md))
+- Géocodage : une place est recentrée sur sa géométrie BD TOPO (voie nommée de même
+  identifiant BAN, plus l'anneau « Rond-point » qui la touche) ; un rayon adapté est
+  proposé et appliqué au choix du candidat.
+- Rayon maximal : 200 m (schéma `create-world`, réglage, curseur du studio).
+
+**Vérifié**
+- `pytest tests` : 136 passés, 4 ignorés (3 nouveaux : place recentrée, anneau
+  partiellement nommé, repli sur le point BAN).
+- Réel : place Charles de Gaulle recentrée à moins d'un mètre de l'Arc (le point BAN
+  était à 121 m) ; construction à 200 m : 72 s, 151 bâtiments.
+- E2E réel `m6-square` (opt-in `E2E_GEO_LIVE=1`) : passé ; captures
+  `evidence/M6/square-chosen.png`, `evidence/M6/etoile-live.png`.
+
+**Limites** : pas encore de déplacement du point sur une carte ; le relief (RGE ALTI)
+domine le temps de construction des grandes zones.
+
+### 2026-12-14 (suite 2) — Claude Code (Opus 5.5) — M6 : sol en photographie aérienne IGN — statut : livré, commité (1a98050) et déployé
 **Livré** (décision : [ADR-terralyo-0006 § 6 ter](ADR-terralyo-0006-m6-address-real-place.md))
 - Nouvelle étape `fetch_ortho` (BD ORTHO 20 cm, WMS-Raster Géoplateforme, Licence
   Ouverte 2.0) en parallèle des trois autres ; photo drapée sur le relief, embarquée

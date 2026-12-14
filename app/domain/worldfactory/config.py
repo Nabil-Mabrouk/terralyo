@@ -79,7 +79,7 @@ class WFSettings(BaseSettings):
     geo_max_response_bytes: int = 15 * 1024 * 1024
     # Margin around the AOI radius, so that roads and navigation reach the edge.
     geo_aoi_margin_m: float = 10.0
-    geo_max_radius_m: float = 100.0
+    geo_max_radius_m: float = 200.0
 
     # Quotas (MVP).
     max_worlds_per_tenant: int = 50

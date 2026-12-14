@@ -87,6 +87,95 @@ async def test_geocode_returns_candidates_with_source_and_never_chooses(client, 
     assert request.url.params["autocomplete"] == "0"
 
 
+def voie_nommee(ban_id, e, n, width, height):
+    """A BD TOPO named way: the outline of a rectangular square, Lambert-93."""
+    x0, y0, x1, y1 = e - width / 2, n - height / 2, e + width / 2, n + height / 2
+    return {"type": "Feature", "properties": {"identifiant_voie_ban": ban_id,
+                                              "nom_voie_ban": "Place du Capitole"},
+            "geometry": {"type": "MultiLineString", "coordinates": [
+                [[x0, y0], [x1, y0], [x1, y1]], [[x1, y1], [x0, y1], [x0, y0]]]}}
+
+
+async def test_geocode_recentres_a_square_on_its_bd_topo_geometry(client, geo):
+    _, headers = await make_user("geo@example.com")
+    # The BAN "street" point lies on the roadway, 40 m west and 20 m south of the centre.
+    geo.queue("/geocodage/search", collection(
+        ban_feature("Place du Capitole 31000 Toulouse", 0.96, "street",
+                    CAPITOLE["lon"], CAPITOLE["lat"])))
+    geo.queue("/wfs/ows", collection(
+        voie_nommee("31555_9999", CAPITOLE["e"], CAPITOLE["n"], 10, 10),  # another way
+        voie_nommee("31555_1676", CAPITOLE["e"] + 40, CAPITOLE["n"] + 20, 80, 120)),
+        collection())  # no roundabout
+    response = await client.post("/api/wf/v1/geocode", json={"q": "place du capitole"},
+                                 headers=headers)
+    assert response.status_code == 200, response.text
+    [best] = response.json()["candidates"]
+    assert best["precision"] == "place" and best["location"]["source_id"] == "ign-bdtopo"
+    e, n = aoi.to_projected(best["location"]["longitude"], best["location"]["latitude"])
+    assert abs(e - (CAPITOLE["e"] + 40)) < 0.05 and abs(n - (CAPITOLE["n"] + 20)) < 0.05
+    assert best["extent_m"] == [80.0, 120.0]
+    assert best["suggested_radius_m"] == 110.0  # 120 / 2 + 50 m of roadway and facades
+    assert "était à 45 m" in best["precision_note"]
+    assert best["address_location"]["source_id"] == "ign-geocodage"
+    wfs = geo.requests[1]
+    assert wfs.url.params["TYPENAMES"] == "BDTOPO_V3:voie_nommee"
+    ring_query = geo.requests[2].url.params
+    assert ring_query["TYPENAMES"] == "BDTOPO_V3:troncon_de_route"
+    assert ring_query["CQL_FILTER"].startswith("nature='Rond-point' AND BBOX(geometrie,")
+    # The recentred point is accepted to build the place.
+    created = await client.post("/api/wf/v1/worlds", headers={
+        **headers, "Idempotency-Key": str(uuid.uuid4())}, json={
+        "mode": "address", "radius_m": best["suggested_radius_m"], "name": best["label"],
+        "location": best["location"],
+        "budget": {"mode": "LOCAL_ONLY", "currency": "USD", "maximum": "0"}})
+    assert created.status_code == 202, created.text
+    assert created.json()["aoi"]["size_m"] == 240.0
+
+
+async def test_geocode_centres_a_round_square_on_its_whole_ring(client, geo):
+    """The Étoile case: only one arrondissement's part of the ring is named."""
+    _, headers = await make_user("geo@example.com")
+    geo.queue("/geocodage/search", collection(
+        ban_feature("Place du Capitole 31000 Toulouse", 0.96, "street",
+                    CAPITOLE["lon"], CAPITOLE["lat"])))
+    e, n, r = CAPITOLE["e"] + 60, CAPITOLE["n"] + 60, 65.0  # true centre, ring radius
+    import math as _m
+    ring = [[e + r * _m.cos(a / 16 * _m.pi), n + r * _m.sin(a / 16 * _m.pi)] for a in range(33)]
+    quarter = ring[16:25]  # the named part: south-west quarter of the ring
+    named = {"type": "Feature", "properties": {"identifiant_voie_ban": "31555_1676"},
+             "geometry": {"type": "MultiLineString", "coordinates": [quarter]}}
+    sections = [{"type": "Feature", "properties": {"nature": "Rond-point"},
+                 "geometry": {"type": "LineString", "coordinates": ring[i:i + 9]}}
+                for i in range(0, 32, 8)]
+    far = {"type": "Feature", "properties": {"nature": "Rond-point"},
+           "geometry": {"type": "LineString", "coordinates": [[e + 250, n], [e + 260, n]]}}
+    geo.queue("/wfs/ows", collection(named), collection(*sections, far))
+    response = await client.post("/api/wf/v1/geocode", json={"q": "place"}, headers=headers)
+    [best] = response.json()["candidates"]
+    ce, cn = aoi.to_projected(best["location"]["longitude"], best["location"]["latitude"])
+    assert abs(ce - e) < 0.5 and abs(cn - n) < 0.5  # the ring's centre, not the quarter's
+    assert best["extent_m"] == [130.0, 130.0]  # the far roundabout is not part of it
+    assert "et son rond-point" in best["precision_note"]
+    assert best["suggested_radius_m"] == 115.0
+
+
+async def test_geocode_keeps_the_address_point_when_the_square_is_not_found(client, geo):
+    _, headers = await make_user("geo@example.com")
+    geo.queue("/geocodage/search", collection(
+        ban_feature("Place du Capitole 31000 Toulouse", 0.96, "street",
+                    CAPITOLE["lon"], CAPITOLE["lat"])))
+    # No /wfs/ows answer mocked: 404, the BAN point stays, flagged to be checked.
+    response = await client.post("/api/wf/v1/geocode", json={"q": "place du capitole"},
+                                 headers=headers)
+    [best] = response.json()["candidates"]
+    assert best["precision"] == "voie" and "vérifier le point" in best["precision_note"]
+    assert best["location"]["source_id"] == "ign-geocodage"
+    assert "suggested_radius_m" not in best
+    # Ordinary streets are never recentred.
+    assert not geocode.is_square({"label": "Rue de Metz", "type": "street",
+                                  "ban_street_id": "31555_1"})
+
+
 async def test_geocode_flags_ambiguity(client, geo):
     _, headers = await make_user("geo@example.com")
     geo.queue("/geocodage/search", collection(
@@ -233,7 +322,7 @@ def test_aoi_frame_bbox_and_north():
 
 
 def test_aoi_bounds_and_coverage():
-    for radius in (5, 101, 500):
+    for radius in (5, 201, 500):
         with pytest.raises(ValueError):
             aoi.compute(CAPITOLE["lon"], CAPITOLE["lat"], radius)
     with pytest.raises(aoi.OutsideCoverage):
@@ -651,7 +740,7 @@ async def test_address_world_creation_is_validated(client, ign, monkeypatch):
     assert (await post(swapped)).json()["code"] == "outside_coverage"
     unknown = {**ADDRESS_BODY, "location": {**ADDRESS_BODY["location"], "source_id": "google"}}
     assert (await post(unknown)).json()["code"] == "unknown_location_source"
-    assert (await post({**ADDRESS_BODY, "radius_m": 150})).status_code == 422
+    assert (await post({**ADDRESS_BODY, "radius_m": 250})).status_code == 422
     assert (await post({k: v for k, v in ADDRESS_BODY.items() if k != "location"})
             ).status_code == 422
     monkeypatch.setenv("WF_GEO_NETWORK", "false")

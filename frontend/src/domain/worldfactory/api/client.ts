@@ -102,6 +102,10 @@ export interface GeoCandidate {
   location: GeoLocation;
   source_feature_id: string | null;
   covered: boolean;
+  /** Squares: centre of the BD TOPO geometry, its size and a radius that holds it. */
+  extent_m?: [number, number];
+  suggested_radius_m?: number;
+  address_location?: GeoLocation;
 }
 
 export interface GeocodeResult {

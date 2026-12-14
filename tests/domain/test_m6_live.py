@@ -28,15 +28,19 @@ pytestmark = [pytest.mark.anyio,
 async def test_real_address_world_from_ign(client):
     _, headers = await make_user("live@example.com")
     started = time.perf_counter()
+    # Another public place: WF_GEO_LIVE_QUERY / WF_GEO_LIVE_EXPECT / WF_GEO_LIVE_RADIUS.
+    query = os.environ.get("WF_GEO_LIVE_QUERY", "Place du Capitole, Toulouse")
+    expect = os.environ.get("WF_GEO_LIVE_EXPECT", "Capitole")
     geocoded = await client.post("/api/wf/v1/geocode", headers=headers,
-                                 json={"q": "Place du Capitole, Toulouse", "limit": 3})
+                                 json={"q": query, "limit": 3})
     assert geocoded.status_code == 200, geocoded.text
     candidate = geocoded.json()["candidates"][0]
-    assert candidate["covered"] and "Capitole" in candidate["label"]
+    assert candidate["covered"] and expect in candidate["label"]
+    radius = float(os.environ.get("WF_GEO_LIVE_RADIUS", "50"))
 
     response = await client.post("/api/wf/v1/worlds", headers={
         **headers, "Idempotency-Key": str(uuid.uuid4())}, json={
-        "mode": "address", "radius_m": 50, "name": candidate["label"],
+        "mode": "address", "radius_m": radius, "name": candidate["label"],
         "location": candidate["location"],
         "budget": {"mode": "LOCAL_ONLY", "currency": "USD", "maximum": "0"}})
     assert response.status_code == 202, response.text
@@ -77,6 +81,8 @@ async def test_real_address_world_from_ign(client):
     assert ortho.media_type == "image/jpeg" and ortho.size_bytes > 10_000
     summary = {
         "place": candidate["label"], "candidate_precision": candidate["precision"],
+        "candidate_note": candidate["precision_note"], "location": candidate["location"],
+        "suggested_radius_m": candidate.get("suggested_radius_m"),
         "aoi": ids["aoi"], "elapsed_s": round(elapsed, 1),
         "terrain": terrain, "buildings": len(buildings), "roads": len(roads),
         "building_height": classes(buildings, "height_m"),

@@ -105,6 +105,7 @@ export function RealPlacePanel({ provenance }: { provenance: WorldProvenance }) 
 }
 
 const RADIUS_DEFAULT = 50;
+const RADIUS_MAX = 200;
 
 export function AddressCreate({ onCreated }: { onCreated: (worldId: string) => void }) {
   const [query, setQuery] = useState("");
@@ -183,7 +184,11 @@ export function AddressCreate({ onCreated }: { onCreated: (worldId: string) => v
             <label key={`${c.label}-${c.location.longitude}-${c.location.latitude}`}
               className={`wf-candidate${c.covered ? "" : " wf-candidate-off"}`}>
               <input type="radio" name="wf-candidate" disabled={!c.covered}
-                checked={chosen === c} onChange={() => { setChosen(c); setManual(null); }} />
+                checked={chosen === c} onChange={() => {
+                  setChosen(c);
+                  setManual(null);
+                  if (c.suggested_radius_m) setRadius(c.suggested_radius_m);
+                }} />
               <span>
                 <strong>{c.label}</strong>
                 <span className="wf-small wf-muted">
@@ -208,9 +213,13 @@ export function AddressCreate({ onCreated }: { onCreated: (worldId: string) => v
       <div className="wf-create-row">
         <label className="wf-radius">
           Rayon : {radius} m
-          <input type="range" min={10} max={100} step={5} value={radius}
+          <input type="range" min={10} max={RADIUS_MAX} step={5} value={radius}
             onChange={(e) => setRadius(Number(e.target.value))} />
-          <span className="wf-small wf-muted">zone de {2 * (radius + 10)} m de côté (marge de 10 m comprise)</span>
+          <span className="wf-small wf-muted">
+            zone de {2 * (radius + 10)} m de côté (marge de 10 m comprise)
+            {chosen?.suggested_radius_m ? ` · ${chosen.suggested_radius_m} m proposés pour cette place` : ""}
+            {radius > 100 ? " · grande zone : construction plus longue" : ""}
+          </span>
         </label>
         <button className="wf-button" type="button" disabled={!location || creating} onClick={() => void create()}>
           {creating ? "Création…" : "Construire ce lieu"}

@@ -187,7 +187,8 @@ async def _create_address_world(db: AsyncSession, ctx: WFContext, body: dict,
     (or typed by hand); the AOI is fixed now, the data is fetched by the run."""
     settings = get_wf_settings()
     location = body["location"]
-    if location["source_id"] not in (geocode.SOURCE_ID, sources.MANUAL_POINT):
+    if location["source_id"] not in (geocode.SOURCE_ID, geocode.SQUARE_SOURCE_ID,
+                                     sources.MANUAL_POINT):
         raise unprocessable("unknown_location_source",
                             f"source de localisation inconnue : {location['source_id']}")
     if not settings.geo_network:
