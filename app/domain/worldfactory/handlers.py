@@ -13,6 +13,8 @@ from app.domain.worldfactory.edits import edit_apply
 from app.domain.worldfactory.generators import greybox
 from app.domain.worldfactory.generators.glb import parse_glb
 from app.domain.worldfactory.geo import handlers as geo_handlers
+from app.domain.worldfactory.planner import handlers as planner_handlers
+from app.domain.worldfactory.planner.brief import brief_params
 from app.domain.worldfactory.runs import Handler, TaskContext, TaskOutcome
 
 
@@ -21,10 +23,11 @@ def _greybox_handler(stage_name: str) -> Handler:
 
     async def handle(factory: async_sessionmaker[AsyncSession], ctx: TaskContext) -> TaskOutcome:
         started = time.perf_counter()
-        stage = stage_fn(ctx.seed)
         binds = []
         reuse = {"reused": [], "created": []}
         async with factory() as db:
+            params = await brief_params(db, ctx)
+            stage = stage_fn(ctx.seed, params)
             for spec in stage.assets:
                 # Reuse before create: the catalogue answers by cache key, the
                 # GLB is only built (and structurally validated) on a miss.
@@ -45,6 +48,7 @@ def _greybox_handler(stage_name: str) -> Handler:
             result={
                 "generator": f"{greybox.GENERATOR_ID}@{greybox.GENERATOR_VERSION}",
                 "seed": ctx.seed,
+                **({"params": params} if params else {}),
                 "assets": [{"asset_ref": b["asset_ref"], **b["asset"]} for b in binds],
                 "catalogue": {**reuse, "instances": instances},
                 "duration_ms": round((time.perf_counter() - started) * 1000, 1),
@@ -58,6 +62,7 @@ def _greybox_handler(stage_name: str) -> Handler:
 HANDLERS: dict[str, Handler] = {name: _greybox_handler(name) for name in greybox.STAGES}
 HANDLERS["edit.apply"] = edit_apply
 HANDLERS.update(diagnostics.HANDLERS)
+HANDLERS.update(planner_handlers.HANDLERS)
 HANDLERS.update(play.HANDLERS)
 HANDLERS.update(jobs.HANDLERS)
 HANDLERS.update(enrich.HANDLERS)

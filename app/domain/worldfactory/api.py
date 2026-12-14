@@ -55,12 +55,43 @@ async def health(db: AsyncSession = Depends(get_db)) -> dict:
     """Readiness of the World Factory domain (does not depend on any provider)."""
     await db.execute(text("SELECT 1"))
     await db.execute(select(World.id).limit(1))  # domain migrations applied
-    return {"status": "ok", "external_models": "disabled", "budget_mode": "LOCAL_ONLY"}
+    from app.domain.worldfactory.planner import proxy
+
+    return {"status": "ok",
+            "external_models": "llm-proxy" if proxy.configured() else "disabled",
+            "budget_mode": "CAPPED" if proxy.configured() else "LOCAL_ONLY"}
 
 
 @router.get("/me")
 async def me(ctx: WFContext = Depends(get_wf_context)) -> dict:
     return {"tenant_id": ctx.tenant_id, "role": ctx.role, "can_write": ctx.can_write}
+
+
+# -------------------------------------------------------------------- agent (M7)
+
+@router.get("/ai/status")
+async def ai_status(ctx: WFContext = Depends(get_wf_context),
+                    db: AsyncSession = Depends(get_db)) -> dict:
+    """llm-proxy: configured, allowed models with their published prices (synced
+    into dated rate cards), the project key's spend and budget, and the caps."""
+    from app.domain.worldfactory.planner import proxy
+
+    require_write(ctx)
+    status = await proxy.status(db)
+    await db.commit()
+    settings = get_wf_settings()
+    return {**status, "default_model": settings.agent_model or None,
+            "run_budget_max": settings.run_budget_max, "currency": "USD",
+            "tenant_budget_cap": settings.tenant_budget_cap,
+            "local_interpreter": "local-rules/brief-fr@1"}
+
+
+@router.get("/skills")
+async def list_skills(ctx: WFContext = Depends(get_wf_context)) -> dict:
+    """Approved skills (D033): the only steps a plan may contain."""
+    from app.domain.worldfactory.planner import skills
+
+    return {"items": list(skills.manifests().values())}
 
 
 # --------------------------------------------------------------------- geocode

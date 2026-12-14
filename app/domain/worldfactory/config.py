@@ -44,8 +44,9 @@ class WFSettings(BaseSettings):
     worker_capabilities: str = "cpu"
 
     # Budget / model gateway (docs/world-factory/contracts/budget.md).
-    # Tenant cap in the run currency; 0 = no external spending at all.
-    tenant_budget_cap: str = "0"
+    # Tenant cap in the run currency (whole tenant lifetime); 0 = no external
+    # spending at all. The llm-proxy key's own budget stays the hard ceiling.
+    tenant_budget_cap: str = "10"
     budget_alert_ratios: str = "0.5,0.8,0.95"
     provider_timeout_seconds: float = 30.0
     # Test-only switches: synthetic rate cards and the mock paid provider are
@@ -54,6 +55,14 @@ class WFSettings(BaseSettings):
     mock_providers: bool = False
     # Admin diagnostic runs (real CPU work, silent phases) for ops checks.
     diagnostics: bool = False
+
+    # M7 — agent runtime. Paid calls go through the fleet llm-proxy only
+    # (LLM_PROXY_URL / LLM_PROXY_TOKEN, set by the operator, never in the repo).
+    run_budget_max: str = "2"  # highest per-run cap a user may authorize
+    agent_model: str = ""  # default model; must be listed by the proxy's /v1/models
+    agent_max_output_tokens: int = 1200
+    agent_max_repairs: int = 2  # bounded loop: invalid brief -> at most 2 repair calls
+    disabled_skills: str = ""  # comma-separated handlers refused in any plan (D033)
 
     # M5 — remote workers (Blender / browser QA on a user's PC).
     # A ready task whose capability no live worker offers blocks its run after this delay.

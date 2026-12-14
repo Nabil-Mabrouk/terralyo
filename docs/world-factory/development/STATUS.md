@@ -1,13 +1,48 @@
 # État du développement — terralyo (World Factory sur châssis GitSky)
 
-- Jalon courant : **M6 livré (D030–D032), déployé**. Une adresse en France métropolitaine devient un lieu jouable : relief, voies et bâtiments mesurés par l'IGN, toits à la hauteur mesurée, matériaux des fichiers fonciers, ouvertures par étage, avec une provenance champ par champ. Fidèle, pas photoréaliste. Toujours sans IA. Prochain jalon : M7 (agent runtime, prompts).
-- Mode runtime : LOCAL_ONLY, plafond externe 0 USD ; aucun appel IA, aucune clé dans le dépôt.
+- Jalon courant : **M7 en cours : D033 et D034 livrés en local (non commités), D035 à faire**. Un prompt devient un brief validé (interprète local gratuit, ou modèle du llm-proxy sous plafond), qui pilote le générateur de village ; ce qui n'est pas pris en charge est listé. M6 livré et déployé.
+- Mode runtime : LOCAL_ONLY par défaut. Modèles payants seulement via le llm-proxy de la flotte, sur autorisation explicite avec un plafond par monde (au plus 2 USD), un plafond du tenant (10 USD) et le budget du jeton du proxy. Aucune clé dans le dépôt.
 - Adaptations au châssis : [ADR-terralyo-0001](ADR-terralyo-0001-chassis.md). Les règles du châssis (`AGENTS.md`, `MODULES.md` racine) priment.
 - Accès : studio `/studio` derrière connexion, `WF_MIN_ROLE=admin`.
 
 ## Journal des sessions
 
-### 2026-12-14 — Claude Code (Opus 5.5) — M6 : volumes simplifiés honnêtes (tours, monuments) — statut : livré en local, non commité
+### 2026-12-14 (suite) — Claude Code (Opus 5.5) — D033–D034 (M7) — statut : livré en local, non commité ; D035 à faire
+**Livré** (décisions : [ADR-terralyo-0007](ADR-terralyo-0007-m7-agent-runtime.md))
+- Registre de skills (D033, `planner/skills.py`, `GET /skills`) :
+  - un manifeste par handler ;
+  - un plan qui nomme un skill inconnu ou désactivé (`WF_DISABLED_SKILLS`) est refusé ;
+  - seuls `agent.brief` et `diag.model` peuvent appeler un modèle payant.
+- Prompt → brief → plan (D034) :
+  - schéma `brief.schema.json`, également copié dans `contracts/web/` ;
+  - étape `agent.brief`, puis le générateur de village paramétré (nombre de bâtiments, étages, toits, enduits, moment de la journée) ;
+  - `unsupported` et `assumptions` affichés ;
+  - le bloc M1 est inchangé sans `interpret`.
+- Interprètes, tous via la passerelle budgétaire :
+  - `local-rules/brief-fr@1` (mots-clés français, gratuit, par défaut) ;
+  - `llm-proxy/<modèle>` (`response_format` en `json_schema`, au plus 2 réparations, puis repli local explicite si l'appel est refusé avant facturation).
+- Adaptateur llm-proxy (`planner/proxy.py`) : modèles lus sur `/v1/models`, tarifs datés depuis `/v1/model/info`, budget du jeton via `/key/info`. Route `GET /ai/status`.
+- Configuration : plafond par monde ≤ `WF_RUN_BUDGET_MAX` (2 USD), `WF_TENANT_BUDGET_CAP` passe de 0 à 10 USD.
+- Studio :
+  - sélecteur « Interprétation du prompt » : locale, modèle payant avec plafond, ou bloc de démonstration ;
+  - panneau « Brief » : ce qui a été compris, l'interprète, les éléments non pris en charge, les hypothèses.
+
+**Commandes réellement exécutées et résultats**
+- `pytest tests/domain` : SQLite 131 passed, 4 skipped ; PostgreSQL local 133 passed, 2 skipped.
+  - `test_m7.py` (13) couvre l'interpréteur local (lecture, bornes, liste de ce qu'il ne gère pas), le schéma, le générateur paramétré (bâtiments sans chevauchement, M1 inchangé) et les manifestes.
+  - Il couvre aussi : skill désactivé, monde interprété en local, chemin payant sur un faux proxy (une réparation, 2 appels réglés au tarif publié), refus de budget du proxy puis repli local, modèle sans tarif jamais appelé, et boucle bornée à 3 appels.
+  - Deux tests M3 à handlers synthétiques contournent explicitement le registre.
+- E2E (pile locale réelle) : `m7-prompt.spec.ts` 1 passed (7 bâtiments de 5 étages, toits plats, brique et gris, coucher de soleil, « port » listé comme non pris en charge, 0 USD) ; `live-build.spec.ts` 3/3 (choix « Aucune » pour le bloc M1).
+- Front : `tsc` OK, `npm run build` OK, `npm run test` 182/185 (les 3 échecs châssis connus).
+- Preuves : `evidence/M7/prompt-local.png`, `evidence/M7/brief-world.png`.
+
+**Limites**
+- Chemin payant non testé contre le vrai proxy : ce poste ne joint pas le réseau interne du serveur. À vérifier en production avec « Interprétation du prompt », où l'accès à `/v1/model/info` décide si les modèles sont tarifés.
+- MODIFY par modèle, critique visuelle (D035) et cache des briefs : à faire.
+- Le générateur ne crée pas de nouveaux types d'objets : un port, une tour ou des arbres restent « non pris en charge ».
+- L'enrichissement Blender d'un monde interprété n'a pas été testé.
+
+### 2026-12-14 — Claude Code (Opus 5.5) — M6 : volumes simplifiés honnêtes (tours, monuments) — statut : livré, commité (d03e826) et déployé
 **Constat de l'utilisateur.** La tour Eiffel ressemblait à une pile de cuves. La BD TOPO décrit la tour en 4 emprises emboîtées « Tour, donjon » de 41,9 m, 62 m, 116,4 m et 286,4 m de haut, sans forme 3D. `geo.detail` les traitait comme des immeubles : étages inventés (jusqu'à 95 niveaux de fenêtres), façade et toit.
 
 **Livré**

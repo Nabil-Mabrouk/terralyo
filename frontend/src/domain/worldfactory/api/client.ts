@@ -33,6 +33,29 @@ async function json<T>(response: Response): Promise<T> {
   throw new WFApiError(response.status, code, message, details);
 }
 
+export interface AIStatus {
+  configured: boolean;
+  reachable?: boolean;
+  message?: string;
+  models: { id: string; priced: boolean; unit_prices: Record<string, string> | null }[];
+  key: { spend: number | null; max_budget: number | null } | null;
+  default_model: string | null;
+  run_budget_max: string;
+  currency: string;
+  local_interpreter: string;
+}
+
+export interface Brief {
+  summary: string;
+  building_count: number;
+  floors: { min: number; max: number };
+  roof: "gable" | "flat" | "mixed";
+  palette: string[];
+  time_of_day: string;
+  unsupported: string[];
+  assumptions: string[];
+}
+
 export interface WorldSummary {
   world_id: string;
   name: string;
@@ -318,6 +341,17 @@ export const wfApi = {
         }),
       }),
     ),
+  // M7: the prompt becomes a brief, read locally (free) or by a proxy model under a cap.
+  createInterpretedWorld: async (prompt: string, idempotencyKey: string, model: string | null,
+    maximumUsd: string) =>
+    json<CreatedWorld>(
+      await postJson(`${WF}/worlds`, {
+        mode: "prompt", prompt, interpret: true,
+        ...(model ? { model } : {}),
+        budget: model ? { mode: "HYBRID_CAPPED", currency: "USD", maximum: maximumUsd } : LOCAL_BUDGET,
+      }, idempotencyKey),
+    ),
+  aiStatus: async () => json<AIStatus>(await apiFetch(`${WF}/ai/status`)),
   // Address search on submit only (never per keystroke): the provider forbids autocomplete abuse.
   geocode: async (q: string, limit = 5) =>
     json<GeocodeResult>(

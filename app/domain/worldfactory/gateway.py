@@ -10,9 +10,10 @@ Fail closed (docs/world-factory/contracts/budget.md):
 - a retried task replays a settled call's stored response instead of paying
   again (idempotency key = task id + step).
 
-No real provider adapter ships yet (no key in the project, budget 0): the
-registry holds a deterministic local provider and, in tests only, a synthetic
-paid provider whose behaviour is scripted by the request.
+Providers: a deterministic local interpreter (always), the fleet llm-proxy
+when the operator configured it (M7, planner/proxy.py: no key in the project)
+and, in tests only, a synthetic paid provider scripted by the request. Only a
+skill whose manifest allows paid models may reach a non-local provider.
 """
 
 import asyncio
@@ -73,7 +74,7 @@ class LocalRulesProvider:
     name = "local-rules"
     local = True
     account = "local"
-    models = {"intent-fr@1"}
+    models = {"intent-fr@1", "brief-fr@1"}
 
     def __init__(self) -> None:
         self.calls = 0
@@ -85,6 +86,11 @@ class LocalRulesProvider:
         if request.model not in self.models:
             raise ProviderUnbilledError(f"unknown local model {request.model}")
         payload = request.payload
+        if request.model == "brief-fr@1":
+            from app.domain.worldfactory.planner.brief import interpret_local
+
+            return ProviderReply(output={"brief": interpret_local(str(payload.get("prompt", "")))},
+                                 usage={"local": True}, request_id=None)
         try:
             intent = parse_intent(str(payload.get("prompt", "")), payload.get("entity") or {})
             output = {"intent": intent}
@@ -148,6 +154,10 @@ _REGISTRY: dict[str, Provider] = {}
 def registry() -> dict[str, Provider]:
     if not _REGISTRY:
         _REGISTRY["local-rules"] = LocalRulesProvider()
+        from app.domain.worldfactory.planner import proxy  # late: proxy imports this module
+
+        if proxy.configured():
+            _REGISTRY[proxy.PROVIDER] = proxy.LLMProxyProvider()
         if get_wf_settings().mock_providers and not _production():
             _REGISTRY["mock-paid"] = SyntheticPaidProvider()
     return _REGISTRY
@@ -256,7 +266,11 @@ async def call(factory: async_sessionmaker[AsyncSession], ctx: TaskContext, step
         if provider is None:
             refusal = ("provider_unavailable", f"provider {request.provider} is not configured")
         elif not provider.local:
-            if run.budget_mode == "LOCAL_ONLY":
+            from app.domain.worldfactory.planner import skills  # late: skills -> handlers
+
+            if not skills.paid_model_allowed(ctx.handler):
+                refusal = ("skill_not_paid", f"skill {ctx.handler} may not call a paid model")
+            elif run.budget_mode == "LOCAL_ONLY":
                 refusal = ("local_only", "LOCAL_ONLY run: external providers are not called")
             else:
                 rate = await effective_rate(db, request.provider, request.model)

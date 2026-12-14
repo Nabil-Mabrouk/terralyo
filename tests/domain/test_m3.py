@@ -18,6 +18,7 @@ import pytest
 from sqlalchemy import select, update
 
 from app.core.database import SessionLocal
+from app.domain.worldfactory.planner import skills
 from app.domain.worldfactory import cpu, gateway, journal, ledger
 from app.domain.worldfactory.config import get_wf_settings
 from app.domain.worldfactory.diagnostics import diag_cpu, diag_model
@@ -172,7 +173,9 @@ def test_plan_is_validated_and_topologically_ordered():
         assert exc.value.code == "invalid_plan"
 
 
-async def test_failure_skips_dependents_and_parallel_branch_still_runs(client, fast):
+async def test_failure_skips_dependents_and_parallel_branch_still_runs(client, fast, monkeypatch):
+    # Synthetic test handlers (t.*) are not approved skills (D033): bypass the registry.
+    monkeypatch.setattr(skills, "check_plan", lambda steps: None)
     _, headers = await make_user("dag@test.dev")
     ids = await tenant_of(await built_world(client, headers))
 
@@ -210,7 +213,9 @@ async def test_failure_skips_dependents_and_parallel_branch_still_runs(client, f
         assert (await db.get(Branch, ids["branch_id"])).active_mutation_run is None
 
 
-async def test_task_timeout_terminates_handler(client, fast):
+async def test_task_timeout_terminates_handler(client, fast, monkeypatch):
+    # Synthetic test handlers (t.*) are not approved skills (D033): bypass the registry.
+    monkeypatch.setattr(skills, "check_plan", lambda steps: None)
     _, headers = await make_user("timeout@test.dev")
     ids = await tenant_of(await built_world(client, headers))
     finished = []

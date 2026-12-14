@@ -14,6 +14,8 @@ test("live build: create, watch real revisions, replay history, back to live", a
   await login(page);
   await page.goto("/studio");
   await page.getByLabel("Décris un monde").fill("Village de pêcheurs méditerranéen au coucher du soleil");
+  // M1 fixture: the prompt is not interpreted (M7 adds the local / model interpreters).
+  await page.getByLabel("Interprétation du prompt").selectOption({ label: "Aucune — bloc de démonstration (M1)" });
   await page.getByRole("button", { name: "Créer" }).click();
   await page.waitForURL(/\/studio\/[0-9a-f-]{36}$/);
   const worldId = page.url().split("/").at(-1)!;

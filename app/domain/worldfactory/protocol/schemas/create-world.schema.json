@@ -77,6 +77,16 @@
     },
     "seed": {
       "type": "integer"
+    },
+    "interpret": {
+      "type": "boolean",
+      "description": "M7: interpret the prompt into a brief (local or via the budgeted llm-proxy)."
+    },
+    "model": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 120,
+      "description": "M7: llm-proxy model id (listed by GET /ai/status); requires a capped budget mode."
     }
   },
   "required": [

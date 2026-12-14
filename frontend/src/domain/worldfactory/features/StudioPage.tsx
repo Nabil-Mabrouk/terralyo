@@ -10,6 +10,7 @@ import { LiveWorld } from "../runtime/liveWorld";
 import { SceneRuntime } from "../runtime/sceneRuntime";
 import PlayView from "./PlayView";
 import { EnrichPanel } from "./EnrichPanel";
+import { BriefPanel } from "./Agent";
 import { ProvenanceList, RealPlacePanel, type ProvenanceRecord } from "./RealPlace";
 import { RunPanel } from "./RunPanel";
 import "./studio.css";
@@ -349,6 +350,9 @@ function Studio({ world, branchId }: { world: WorldSummary; branchId: string }) 
             : ""}
         </p>
         {String(provenance.mode ?? "") === "real_address" && <RealPlacePanel provenance={provenance} />}
+        {String(provenance.mode ?? "") === "interpreted_prompt" && (
+          <BriefPanel worldId={world.world_id} initial={world.brief} refreshKey={run?.progress?.tasks_done} />
+        )}
         <ul className="wf-tree">
           {roots.map((e) => (
             <li key={e.entity_id}>

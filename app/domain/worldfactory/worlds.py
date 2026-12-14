@@ -1,6 +1,7 @@
 """World creation, listing and snapshots (tenant-scoped)."""
 
 import random
+from decimal import Decimal
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -21,6 +22,14 @@ FIXTURE_PROVENANCE = {
     "photorealistic": False,
     "geographic_fidelity": "fictional",
     "note": "M1 : volumes procéduraux déterministes ; le prompt n'est pas encore interprété.",
+}
+INTERPRETED_PROVENANCE = {
+    "mode": "interpreted_prompt",
+    "generator": f"{greybox.GENERATOR_ID}@{greybox.GENERATOR_VERSION}",
+    "photorealistic": False,
+    "geographic_fidelity": "fictional",
+    "note": ("M7 : le prompt est traduit en brief (paramètres du générateur de village) ; "
+             "ce que le générateur ne sait pas faire est listé, jamais inventé."),
 }
 
 
@@ -56,10 +65,10 @@ async def create_world(db: AsyncSession, ctx: WFContext, body: dict) -> dict:
         raise unprocessable("mode_not_available",
                             "transform mode (real place + prompt) arrives with milestone M7")
     budget = body["budget"]
-    if budget["mode"] != "LOCAL_ONLY":
-        raise unprocessable("budget_mode_unavailable",
-                            "no external model is configured: LOCAL_ONLY only")
     settings = get_wf_settings()
+    model = body.get("model")
+    if budget["mode"] != "LOCAL_ONLY" or model:
+        _check_paid(body, budget, settings)
     count = (
         await db.execute(select(func.count()).select_from(World).where(
             World.tenant_id == ctx.tenant_id, World.soft_deleted_at.is_(None)))
@@ -80,6 +89,8 @@ async def create_world(db: AsyncSession, ctx: WFContext, body: dict) -> dict:
     prompt = body["prompt"].strip()
     seed = body.get("seed", random.SystemRandom().randrange(1, 2**31 - 1))
     name = (body.get("name") or prompt[:80]).strip() or "Monde sans titre"
+    if body.get("interpret") or model:
+        return await _create_interpreted_world(db, ctx, body, budget, prompt, seed, name, model)
     world = World(
         tenant_id=ctx.tenant_id, name=name, input_mode="prompt", prompt=prompt, seed=seed,
         created_by=ctx.user_id,
@@ -108,6 +119,63 @@ async def create_world(db: AsyncSession, ctx: WFContext, body: dict) -> dict:
         "world_id": world.id,
         "branch_id": branch.id,
         "run_id": run.id,
+        "urls": {"snapshot": f"{base}/snapshot", "events": f"{base}/events",
+                 "run": f"/api/wf/v1/runs/{run.id}"},
+    }
+
+
+def _check_paid(body: dict, budget: dict, settings) -> None:
+    """A paid model needs: the operator's llm-proxy, a capped mode, a model, and a
+    positive cap the user chose, at most `run_budget_max` (M7)."""
+    from app.domain.worldfactory.planner import proxy
+
+    if body["mode"] != "prompt":
+        raise unprocessable("budget_mode_unavailable", "paid models only interpret prompts (M7)")
+    if not proxy.configured():
+        raise unprocessable("budget_mode_unavailable",
+                            "llm-proxy non configuré : LOCAL_ONLY uniquement")
+    if budget["mode"] == "LOCAL_ONLY" or not body.get("model"):
+        raise unprocessable("budget_mode_unavailable",
+                            "un modèle payant exige un mode plafonné et un modèle")
+    cap = Decimal(budget["maximum"])
+    if budget["currency"] != "USD" or cap <= 0 or cap > Decimal(settings.run_budget_max):
+        raise unprocessable("invalid_budget",
+                            f"plafond par monde entre 0 et {settings.run_budget_max} USD")
+
+
+async def _create_interpreted_world(db: AsyncSession, ctx: WFContext, body: dict, budget: dict,
+                                    prompt: str, seed: int, name: str,
+                                    model: str | None) -> dict:
+    """M7: the prompt becomes a brief (agent.brief), then the approved village
+    generator builds what the brief says; unsupported requests are listed."""
+    from app.domain.worldfactory.planner.handlers import STEP as BRIEF_STEP
+
+    world = World(
+        tenant_id=ctx.tenant_id, name=name, input_mode="prompt", prompt=prompt, seed=seed,
+        created_by=ctx.user_id,
+        brief={"interpreted": False, "summary": "Interprétation du prompt en cours…",
+               "dimensions_m": [100, 100], "limits": []},
+    )
+    db.add(world)
+    await db.flush()
+    branch = Branch(tenant_id=ctx.tenant_id, world_id=world.id, name="main",
+                    last_event_seq=0, next_revision_ordinal=0)
+    db.add(branch)
+    await db.flush()
+    await journal.create_root_revision(db, branch, INTERPRETED_PROVENANCE)
+    steps = [{**BRIEF_STEP, "inputs": {"model": model} if model else {}}]
+    previous = BRIEF_STEP["key"]
+    for handler, title, weight in [*greybox.PLAN, gameplay.SETUP_STEP, gameplay.VALIDATE_STEP]:
+        key = handler.split(".")[-1]
+        steps.append({"key": key, "handler": handler, "title": title, "weight": weight,
+                      "depends_on": [previous]})
+        previous = key
+    run, _ = await add_run(db, branch, kind="create", plan=steps, budget=budget,
+                           inputs={"seed": seed})
+    await db.flush()
+    base = f"/api/wf/v1/worlds/{world.id}/branches/{branch.id}"
+    return {
+        "world_id": world.id, "branch_id": branch.id, "run_id": run.id,
         "urls": {"snapshot": f"{base}/snapshot", "events": f"{base}/events",
                  "run": f"/api/wf/v1/runs/{run.id}"},
     }

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
+import { DEMO, InterpreterPicker, LOCAL, validChoice, type InterpretChoice } from "./Agent";
 import { Link, useNavigate } from "react-router-dom";
 import SEO from "../../../components/seo/SEO";
 import { useAuth } from "../../../context/AuthContext";
@@ -15,6 +16,7 @@ export default function WorldsPage() {
   const [prompt, setPrompt] = useState("");
   const [mode, setMode] = useState<"prompt" | "address">("prompt");
   const [busy, setBusy] = useState(false);
+  const [choice, setChoice] = useState<InterpretChoice>({ interpreter: LOCAL, maximum: "0.20" });
   // One idempotency key per intent: a double click or a retry never creates two worlds.
   const intentKey = useRef(crypto.randomUUID());
 
@@ -33,7 +35,10 @@ export default function WorldsPage() {
     setBusy(true);
     setError(null);
     try {
-      const created = await wfApi.createWorld(prompt.trim(), intentKey.current);
+      const created = choice.interpreter === DEMO
+        ? await wfApi.createWorld(prompt.trim(), intentKey.current)
+        : await wfApi.createInterpretedWorld(prompt.trim(), intentKey.current,
+          choice.interpreter === LOCAL ? null : choice.interpreter, choice.maximum);
       intentKey.current = crypto.randomUUID();
       navigate(`/studio/${created.world_id}`);
     } catch (e) {
@@ -77,12 +82,8 @@ export default function WorldsPage() {
           onChange={(e) => setPrompt(e.target.value)}
         />
         <div className="wf-create-row">
-          <span className="wf-muted">
-            Budget IA : 0 USD — modèles locaux uniquement. Le monde est un bloc procédural (terrain,
-            rue, 5 bâtiments) qui réemploie la bibliothèque ; le prompt n'est pas encore interprété
-            (jalon M7).
-          </span>
-          <button className="wf-button" type="submit" disabled={busy || !prompt.trim()}>
+          <InterpreterPicker value={choice} onChange={setChoice} />
+          <button className="wf-button" type="submit" disabled={busy || !prompt.trim() || !validChoice(choice)}>
             {busy ? "Création…" : "Créer"}
           </button>
         </div>

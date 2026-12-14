@@ -230,3 +230,15 @@ div.wf-qa-shot { display: grid; place-items: center; }
 .wf-prov-estimated { border-color: var(--wf-amber); color: var(--wf-amber); }
 .wf-prov-fictional { border-color: #c58fe3; color: #c58fe3; }
 .wf-prov-unknown { color: var(--wf-muted); }
+
+/* M7 — interpreter choice and brief */
+.wf-create-row .wf-interpreter { flex: 1; display: grid; gap: 0.35rem; }
+.wf-interpreter select, .wf-cap input { background: #0f1419; color: inherit; border: 1px solid #2d3640; border-radius: 6px; padding: 0.35rem 0.5rem; }
+.wf-cap { display: flex; gap: 0.5rem; align-items: center; font-size: 0.85rem; }
+.wf-cap input { width: 6rem; }
+.wf-brief { border: 1px solid #2d3640; border-radius: 8px; padding: 0.6rem 0.75rem; margin-bottom: 0.75rem; }
+.wf-brief p { margin: 0 0 0.4rem; }
+.wf-brief dl { display: grid; grid-template-columns: auto 1fr; gap: 0.15rem 0.6rem; margin: 0 0 0.4rem; }
+.wf-brief dt { color: #8b98a5; }
+.wf-brief dd { margin: 0; }
+.wf-warn-list { margin: 0 0 0.4rem; padding-left: 1.1rem; color: #e0b15a; }

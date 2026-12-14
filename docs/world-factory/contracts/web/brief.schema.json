@@ -1,0 +1,42 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://worldfactory.invalid/schemas/brief.schema.json",
+  "title": "brief",
+  "description": "Interpreted prompt (M7): only what the approved generator can build. Anything else asked goes to `unsupported`, never silently dropped.",
+  "type": "object",
+  "properties": {
+    "summary": {"type": "string", "minLength": 1, "maxLength": 400},
+    "building_count": {"type": "integer", "minimum": 3, "maximum": 8},
+    "floors": {
+      "type": "object",
+      "properties": {
+        "min": {"type": "integer", "minimum": 1, "maximum": 6},
+        "max": {"type": "integer", "minimum": 1, "maximum": 6}
+      },
+      "required": ["min", "max"],
+      "additionalProperties": false
+    },
+    "roof": {"enum": ["gable", "flat", "mixed"]},
+    "palette": {
+      "type": "array",
+      "items": {"enum": ["ochre", "cream", "rose", "grey", "brick"]},
+      "minItems": 1,
+      "maxItems": 4,
+      "uniqueItems": true
+    },
+    "time_of_day": {"enum": ["morning", "afternoon", "sunset"]},
+    "unsupported": {
+      "type": "array",
+      "items": {"type": "string", "minLength": 1, "maxLength": 200},
+      "maxItems": 10
+    },
+    "assumptions": {
+      "type": "array",
+      "items": {"type": "string", "minLength": 1, "maxLength": 200},
+      "maxItems": 10
+    }
+  },
+  "required": ["summary", "building_count", "floors", "roof", "palette", "time_of_day",
+               "unsupported", "assumptions"],
+  "additionalProperties": false
+}

@@ -227,6 +227,9 @@ async def add_run(db: AsyncSession, branch: Branch, *, kind: str, plan: PlanInpu
                   budget: dict, inputs: dict) -> tuple[Run, list[Task]]:
     """Create a run with its task DAG and emit run.started + plan (locked branch)."""
     steps = normalize_plan(plan)
+    from app.domain.worldfactory.planner import skills  # late: skills -> handlers -> runs
+
+    skills.check_plan(steps)  # D033: approved, enabled skills only
     run = Run(tenant_id=branch.tenant_id, world_id=branch.world_id, branch_id=branch.id,
               kind=kind, status="queued", budget_mode=budget["mode"],
               budget_currency=budget["currency"], budget_maximum=str(budget["maximum"]))
