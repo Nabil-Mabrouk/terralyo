@@ -16,7 +16,7 @@ from app.domain.worldfactory import catalogue
 from app.domain.worldfactory.errors import WFError, unprocessable
 from app.domain.worldfactory.generators import gameplay
 from app.domain.worldfactory.generators.glb import parse_glb
-from app.domain.worldfactory.geo import acquire, build, detail, fetch
+from app.domain.worldfactory.geo import acquire, build, detail, fetch, imagery
 from app.domain.worldfactory.geo.sources import SOURCES
 from app.domain.worldfactory.jobs import dependency_results
 from app.domain.worldfactory.models import Asset, AssetVersion, World
@@ -47,7 +47,7 @@ def plan() -> list[dict]:
         {"key": "buildings", "handler": "geo.buildings", "title": "Bâtiments extrudés",
          "weight": 3, "depends_on": ["terrain", "fetch_buildings", "roads"]},
         {"key": "detail", "handler": "geo.detail", "title": "Toits, matériaux et ouvertures",
-         "weight": 3, "depends_on": ["terrain", "fetch_buildings", "buildings"]},
+         "weight": 3, "depends_on": ["terrain", "fetch_buildings", "buildings", "fetch_ortho"]},
         {"key": "provenance", "handler": "geo.provenance", "title": "Provenance et attribution",
          "weight": 1, "depends_on": ["terrain", "roads", "buildings", "detail", "fetch_relief",
                                      "fetch_buildings", "fetch_roads", "fetch_ortho"]},
@@ -346,7 +346,15 @@ async def geo_detail(factory: async_sessionmaker[AsyncSession], ctx: TaskContext
         record, buildings = await _acquisition(db, ctx, deps["fetch_buildings"])
         bdtopo = _source_ref(record)
         plans, _ = build.plan_buildings(area, buildings or {}, terrain, bdtopo, relief_source)
-        details, stats = detail.plan_details(area, plans, terrain, bdtopo)
+        photo, photo_source, photo_note = None, None, None
+        ortho_record, ortho = await _acquisition(db, ctx, deps.get("fetch_ortho") or {})
+        if ortho_record is not None:
+            try:
+                photo = imagery.decode(ortho, ortho_record.request["bbox"])
+                photo_source = _source_ref(ortho_record)
+            except ValueError as exc:
+                photo_note = str(exc)
+        details, stats = detail.plan_details(area, plans, terrain, bdtopo, photo, photo_source)
         operations, ids, reuse = [], [], {"reused": 0, "created": 0}
         for item in details:
             asset_ref = (f"{item.entity_id}-d{build.short_hash(item.params)}"
@@ -368,7 +376,8 @@ async def geo_detail(factory: async_sessionmaker[AsyncSession], ctx: TaskContext
         operations.insert(1, {"op": "environment.set",
                               "environment": _environment(ctx.seed, library[0])})
     result = {"generator": DETAIL_GEN, "stats": stats, "entities": len(ids), "catalogue": reuse,
-              "material_library": library[0] if library else None, "external_cost": "0",
+              "material_library": library[0] if library else None,
+              "roof_photo_unavailable": photo_note, "external_cost": "0",
               "duration_ms": round((time.perf_counter() - started) * 1000, 1)}
     if not ids:
         result["empty"] = True
@@ -381,6 +390,8 @@ async def geo_detail(factory: async_sessionmaker[AsyncSession], ctx: TaskContext
                 f"{known} matériau(x) de mur connu(s)"
                 + (f", {stats['simplified']} volume(s) simplifié(s) (tour, monument…)"
                    if stats.get("simplified") else "")
+                + (f", {stats['roof_photo']} toit(s) en photo aérienne"
+                   if stats.get("roof_photo") else "")
                 + (", bibliothèque PBR réutilisée" if library else "")),
         impact={"entities": ids, "chunks": [build.CHUNK], "aabb": None},
         result=result)
@@ -428,6 +439,8 @@ async def geo_provenance(factory: async_sessionmaker[AsyncSession],
                 counts[f"{key}.{bucket}.{classification}"] = n
         if stats.get("simplified"):
             counts[f"{key}.simplified"] = stats["simplified"]
+        if stats.get("roof_photo"):
+            counts[f"{key}.roof_photo"] = stats["roof_photo"]
     provenance = {
         "mode": "real_address",
         "generator": GEN,
@@ -442,7 +455,11 @@ async def geo_provenance(factory: async_sessionmaker[AsyncSession],
         "categories": ["observed", "derived", "estimated", "fictional", "unknown"],
         "limits": [
             "Matériaux de murs et de toits : codes des fichiers fonciers, connus pour les "
-            "logements seulement ; sinon teinte neutre, jamais devinée.",
+            "logements seulement ; sinon teinte neutre, jamais devinée. Avec la photo "
+            "aérienne, les toits montrent la photo elle-même.",
+            "Toits en photo : la photo n'est pas prise à la verticale ; le décalage des "
+            "toits est mesuré une fois sur la photo (inclinaison commune à la zone) et "
+            "corrigé. Une mosaïque de plusieurs clichés peut laisser des toits décalés.",
             "Hauteur de toiture mesurée, forme du toit supposée (croupe) ; lucarnes, "
             "cheminées et terrasses non modélisées.",
             "Fenêtres et vitrines disposées régulièrement : leur nombre d'étages est "

@@ -10,7 +10,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 # Import name -> distribution that provides it (when they differ or come
 # transitively from a pinned chassis package).
-PROVIDED_BY = {"pydantic_settings": "pydantic-settings", "starlette": "fastapi"}
+PROVIDED_BY = {"pydantic_settings": "pydantic-settings", "starlette": "fastapi", "PIL": "pillow"}
 # Not part of the server image: Blender scripts run in Blender's embedded
 # Python; the remote agent runs on the creator's PC (agent_requirements.txt).
 BLENDER_SCRIPTS = ROOT / "app" / "domain" / "worldfactory" / "blender" / "scripts"

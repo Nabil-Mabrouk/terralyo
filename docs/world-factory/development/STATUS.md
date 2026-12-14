@@ -7,7 +7,26 @@
 
 ## Journal des sessions
 
-### 2026-12-14 (suite 3) — Claude Code (Opus 5.5) — M6 : places recentrées, rayon jusqu'à 200 m — statut : livré en local, non commité
+### 2026-12-14 (suite 4) — Claude Code (Opus 5.5) — M6 : toits en photographie aérienne — statut : livré en local, non commité
+**Livré** (décision : [ADR-terralyo-0006 § 6 quinquies](ADR-terralyo-0006-m6-address-real-place.md))
+- `geo/imagery.py` mesure l'inclinaison de la prise de vue sur la photo (alignement
+  des contours des toits), puis découpe un extrait de photo par toit, à l'endroit où
+  il apparaît.
+- L'étape `geo.detail` (version 1.1.0) dépend de `fetch_ortho`. Les toits sont
+  texturés et la provenance `roof_appearance` indique le décalage appliqué.
+- Dépendances : `pillow==13.0.0`, `numpy==2.5.5` (versions Linux disponibles pour
+  l'image).
+
+**Vérifié**
+- `pytest tests` : 137 passés, 4 ignorés. Nouveau test : sur une photo de synthèse
+  décalée, l'inclinaison est retrouvée à 0,02 près ; repli quand elle n'est pas
+  mesurable.
+- Réel, Capitole, rayon 100 m : inclinaison de 14° mesurée, 103 toits sur 105 en
+  photo, étape de détail en 9 s.
+- E2E réels `m6-address` et `m6-square` passés ; capture
+  `evidence/M6/capitole-live.png` (toits de tuiles réels).
+
+### 2026-12-14 (suite 3) — Claude Code (Opus 5.5) — M6 : places recentrées, rayon jusqu'à 200 m — statut : livré, commité (45292e0) et déployé
 **Livré** (décision : [ADR-terralyo-0006 § 6 quater](ADR-terralyo-0006-m6-address-real-place.md))
 - Géocodage : une place est recentrée sur sa géométrie BD TOPO (voie nommée de même
   identifiant BAN, plus l'anneau « Rond-point » qui la touche) ; un rayon adapté est

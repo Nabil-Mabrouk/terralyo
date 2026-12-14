@@ -21,7 +21,13 @@ Pure functions (no I/O). Every choice keeps its provenance:
 Material names `wf/<name>` match the M5 shared PBR library; each GLB keeps its
 own fallback colour, so it stays readable without the library. UVs are
 metric (1 UV = 1 m) like the library's textures expect.
+
+With the aerial photograph (BD ORTHO), every roof except simplified volumes
+is textured with its own crop of the photograph, taken where the roof really
+appears: the buildings' lean is measured on the photograph (geo/imagery.py).
 """
+
+import hashlib
 
 import math
 from dataclasses import dataclass
@@ -36,8 +42,10 @@ from shapely.strtree import STRtree
 from app.domain.worldfactory.generators.glb import Material, MeshPart, encode_glb
 from app.domain.worldfactory.geo.build import (
     WALL_SINK_M, BuildingPlan, SourceRef, Terrain, prov, short_hash)
+from app.domain.worldfactory.geo.imagery import (
+    MIN_HEIGHT_M, SAMPLE_M, Lean, Photo, RoofCrop, estimate_lean, roof_crop)
 
-DETAIL_VERSION = "1.0.0"
+DETAIL_VERSION = "1.1.0"
 FLAT_RISE_M = 0.8  # below this, the measured roof is treated as flat
 MAX_RISE_M = 15.0
 MAX_PITCH = math.tan(math.radians(60))  # rise / depth cap (bad roof altitudes)
@@ -53,6 +61,11 @@ FALLBACK_ROOF = Material((0.30, 0.28, 0.27, 1.0), roughness=0.85, name="geo-roof
 FLAT_ROOF = Material((0.36, 0.34, 0.33, 1.0), roughness=0.85, name="geo-roof-flat")
 GLASS = Material((0.02, 0.025, 0.03, 1.0), roughness=0.1, name="wf/glass")
 LIGHT_WALL = Material((0.62, 0.64, 0.66, 1.0), roughness=0.8, name="geo-light-structure")
+
+
+def roof_photo_material(jpeg: bytes) -> Material:
+    """The roof as photographed from the air (IGN BD ORTHO), unaltered colours."""
+    return Material((1.0, 1.0, 1.0, 1.0), roughness=0.9, name="geo-roof-photo", texture=jpeg)
 
 # Land-registry codes (fichiers fonciers, `dmatgm` / `dmatto`).
 WALL_MATERIALS = {
@@ -293,6 +306,17 @@ class DetailPlan:
     light: bool
     components: dict
     params: dict
+    # Aerial photograph on the roof: the crop, the building's (e, n) offset of
+    # its local frame (x east, z south) and the lean that shifts each roof point.
+    roof_photo: RoofCrop | None = None
+    frame: tuple[float, float] = (0.0, 0.0)
+    lean: Lean | None = None
+
+    def _roof_uv(self, x: float, y: float, z: float) -> tuple[float, float]:
+        if self.roof_photo is None or self.lean is None:
+            return (x, z)  # metric
+        de, dn = self.lean.shift(y)
+        return self.roof_photo.uv(self.frame[0] + x + de, self.frame[1] - z + dn)
 
     def glb(self) -> bytes:
         walls, roof, glass = _Mesh(), _Mesh(), _Mesh()
@@ -331,12 +355,14 @@ class DetailPlan:
                                   ((u0, -WALL_SINK_M), (u1, y1), (u0, y0)), normal)
                     run += length
             for points, normal in _roof_triangles(polygon, top, rise, whole):
-                roof.tri(points, [(x, z) for x, _, z in points], normal)
+                roof.tri(points, [self._roof_uv(*p) for p in points], normal)
         for wall in [] if self.light else self.walls:
             _openings(glass, wall, top, self.floors, self.shop)
         wall_material = LIGHT_WALL if self.light else self.wall_material
         roof_material = self.roof_material if self.roof.rise_m > 0 or \
             self.roof_material is not FALLBACK_ROOF else FLAT_ROOF
+        if self.roof_photo is not None:
+            roof_material = roof_photo_material(self.roof_photo.jpeg)
         parts = [p for p in (walls.part(wall_material, "walls"), roof.part(roof_material, "roof"),
                              glass.part(GLASS, "openings")) if p]
         return encode_glb(parts)
@@ -395,8 +421,11 @@ def _nested(plan: BuildingPlan, world_polys: list, owners: list, tree) -> bool:
 
 
 def plan_details(area: dict, plans: list[BuildingPlan], terrain: Terrain,
-                 bdtopo: SourceRef) -> tuple[list[DetailPlan], dict]:
-    """Detail every extruded building; stats count each provenance class."""
+                 bdtopo: SourceRef, photo: Photo | None = None,
+                 photo_source: SourceRef | None = None) -> tuple[list[DetailPlan], dict]:
+    """Detail every extruded building; stats count each provenance class.
+
+    With `photo` (the aerial photograph of the area), roofs are textured with it."""
     half = area["size_m"] / 2
     world_polys, owners = [], []
     for plan in plans:
@@ -516,4 +545,56 @@ def plan_details(area: dict, plans: list[BuildingPlan], terrain: Terrain,
             walls=walls, floors=floors, shop=shop, wall_material=wall_material,
             roof_material=roof_material, light=plan.light, components=components,
             params=params))
+    if photo is not None:
+        _photograph_roofs(area, plans, details, photo, photo_source, stats)
     return details, stats
+
+
+def _photograph_roofs(area: dict, plans: list[BuildingPlan], details: list[DetailPlan],
+                      photo: Photo, source: SourceRef | None, stats: dict) -> None:
+    """Measure the lean once, then give every roof its crop of the photograph."""
+    origin_e, origin_n = area["origin"]["e"], area["origin"]["n"]
+    positions = {p.entity_id: p.position for p in plans}
+
+    def frame(detail: DetailPlan) -> tuple[float, float]:
+        cx, _, cz = positions[detail.entity_id]
+        return origin_e + cx, origin_n - cz
+
+    samples: list[tuple[float, float, float]] = []
+    for d in details:
+        if d.components["detail"]["simplified"] or d.light or d.roof.eave_m < MIN_HEIGHT_M:
+            continue
+        fe, fn = frame(d)
+        for wall in d.walls:
+            if wall.party or wall.edge:
+                continue
+            (ax, az), (bx, bz) = wall.a, wall.b
+            count = max(1, int(math.hypot(bx - ax, bz - az) / SAMPLE_M))
+            for i in range(count):
+                t = (i + 0.5) / count
+                samples.append((fe + ax + (bx - ax) * t, fn - (az + (bz - az) * t),
+                                d.roof.eave_m))
+    lean = estimate_lean(photo, samples)
+    stats["lean"] = {"ke": lean.ke, "kn": lean.kn, "gain": lean.gain, "points": lean.points,
+                     "measured": lean.measured, "degrees": round(lean.degrees, 1)}
+    stats["roof_photo"] = 0
+    for d in details:
+        if d.components["detail"]["simplified"]:
+            continue  # a tower's top on the photograph is not a roof
+        fe, fn = frame(d)
+        corners = [(fe + x, fn - z) for polygon in d.footprint
+                   for x, z in polygon.exterior.coords]
+        top = d.roof.eave_m + d.roof.rise_m
+        crop = roof_crop(photo, [(e, n, h) for e, n in corners for h in (d.roof.eave_m, top)],
+                         lean)
+        if crop is None:
+            continue
+        d.roof_photo, d.frame, d.lean = crop, (fe, fn), lean
+        stats["roof_photo"] += 1
+        d.params = {**d.params, "roof_photo": hashlib.sha256(crop.jpeg).hexdigest()[:16],
+                    "lean": [lean.ke, lean.kn]}
+        d.components["detail"] = {**d.components["detail"], "roof_photo": True}
+        d.components["provenance"] = [*d.components["provenance"], prov(
+            "roof_appearance", "observed",
+            "photographie aérienne BD ORTHO du toit ; " + lean.describe(), source,
+            d.feature_id)]

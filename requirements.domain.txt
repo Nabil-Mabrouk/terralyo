@@ -10,3 +10,7 @@ referencing==0.37.0
 # et géométrie des emprises (découpe, validité, triangulation contrainte).
 pyproj==3.8.0
 shapely==2.2.0
+# M6 — photo aérienne sur les toits : décodage, mesure de l'inclinaison,
+# découpe par toit.
+pillow==13.0.0
+numpy==2.5.5

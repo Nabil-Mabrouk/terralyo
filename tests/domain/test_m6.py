@@ -423,8 +423,19 @@ ROADS = [
 ]
 
 
-# Not decodable, but framed like a JPEG: the pipeline checks the markers only.
-FAKE_JPEG = b"\xff\xd8\xff\xe0" + bytes(range(256)) * 4 + b"\xff\xd9"
+def _photo_jpeg() -> bytes:
+    """A small real JPEG: grey ground, a lighter square (decodable by the pipeline)."""
+    import io as _io
+
+    from PIL import Image as _Image, ImageDraw as _Draw
+    image = _Image.new("RGB", (600, 600), (92, 90, 86))
+    _Draw.Draw(image).rectangle((380, 120, 500, 220), fill=(170, 90, 60))
+    out = _io.BytesIO()
+    image.save(out, format="JPEG", quality=80)
+    return out.getvalue()
+
+
+FAKE_JPEG = _photo_jpeg()
 
 
 class SyntheticIGN:
@@ -629,6 +640,19 @@ async def test_address_world_from_offline_fixture(client, ign):
     assert buildings["bati-000000000006"]["components"]["detail"]["party_walls"] == 1
     assert buildings["bati-000000000007"]["components"]["detail"]["party_walls"] == 1
     assert buildings["bati-000000000002"]["components"]["detail"]["shopfront"] is True
+    # Roofs in the aerial photograph: each its own crop, simplified volumes excepted.
+    assert first["components"]["detail"]["roof_photo"] is True
+    roof_prov = provenance_of(first, "roof_appearance")
+    assert roof_prov["classification"] == "observed" and roof_prov["source_id"] == "ign-bdortho"
+    assert "photographie aérienne" in roof_prov["method"]
+    first_glb = await client.get(
+        f"/api/wf/v1/blobs/{scene['assets'][first['asset_ref']]['sha256']}", headers=headers)
+    first_doc = parse_glb(first_glb.content)
+    roof_mat = next(m for m in first_doc["materials"] if m["name"] == "geo-roof-photo")
+    assert "baseColorTexture" in roof_mat["pbrMetallicRoughness"]
+    assert first_doc["images"][0]["mimeType"] == "image/jpeg"
+    assert tasks["detail"].result["stats"]["roof_photo"] >= 5
+    assert world["classification_counts"]["detail.roof_photo"] >= 5
     assert world["classification_counts"]["detail.wall_material.observed"] == 1
     assert any("fichiers fonciers" in line for line in world["limits"])
 
@@ -708,6 +732,47 @@ async def test_aerial_photo_unavailable_gives_plain_ground_and_says_so(client, i
         f"/api/wf/v1/blobs/{scene['assets'][road['asset_ref']]['sha256']}",
         headers=headers)).content)
     assert "alphaMode" not in road_doc["materials"][0]  # opaque roads without the photo
+
+
+def test_lean_is_measured_on_the_photograph_and_roofs_follow_it():
+    """Roofs drawn shifted by k·h on a synthetic photo: k is found back, crops follow."""
+    import io as _io
+
+    from PIL import Image as _Image, ImageDraw as _Draw
+
+    from app.domain.worldfactory.geo import imagery
+    ke, kn, res = 0.12, -0.2, 0.2  # 0.12 m east and 0.2 m south per metre of height
+    image = _Image.new("RGB", (600, 600), (80, 82, 78))
+    draw = _Draw.Draw(image)
+    samples = []
+    blocks = [(10, 10, 30, 22, 18.0), (60, 15, 80, 45, 24.0), (20, 60, 50, 75, 12.0),
+              (75, 70, 100, 95, 30.0), (35, 90, 55, 110, 9.0)]
+    for x0, y0, x1, y1, h in blocks:  # metres from the south-west corner
+        dx, dy = ke * h, kn * h
+        draw.rectangle(((x0 + dx) / res, (120 - (y1 + dy)) / res,
+                        (x1 + dx) / res, (120 - (y0 + dy)) / res), fill=(190, 100, 70))
+        for i in range(int((x1 - x0) / 0.5)):
+            samples += [(x0 + i * 0.5, y0, h), (x0 + i * 0.5, y1, h)]
+        for i in range(int((y1 - y0) / 0.5)):
+            samples += [(x0, y0 + i * 0.5, h), (x1, y0 + i * 0.5, h)]
+    out = _io.BytesIO()
+    image.save(out, format="JPEG", quality=90)
+    photo = imagery.decode(out.getvalue(), (0.0, 0.0, 120.0, 120.0))
+    lean = imagery.estimate_lean(photo, samples)
+    assert lean.measured and lean.gain > 1.5
+    assert abs(lean.ke - ke) <= 0.02 and abs(lean.kn - kn) <= 0.02
+    assert "recalés" in lean.describe()
+    # The crop of the tallest roof is taken where it appears, not over its footprint.
+    crop = imagery.roof_crop(photo, [(75, 70, 30.0), (100, 95, 30.0)], lean)
+    assert crop is not None
+    assert abs(crop.bbox[0] - (75 + ke * 30 - 0.5)) < 0.5
+    assert abs(crop.bbox[1] - (70 + kn * 30 - 0.5)) < 0.5
+    # Too few outline samples: not measurable, taken as zero, said so.
+    small = imagery.estimate_lean(photo, samples[:50])
+    assert not small.measured and (small.ke, small.kn) == (0.0, 0.0)
+    assert "non mesurable" in small.describe()
+    with pytest.raises(ValueError):
+        imagery.decode(b"\xff\xd8\xff not a picture", (0, 0, 1, 1))
 
 
 async def test_buildings_unavailable_fails_explicitly(client, ign):

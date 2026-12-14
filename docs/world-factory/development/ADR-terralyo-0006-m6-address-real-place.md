@@ -145,6 +145,31 @@ Une étape `geo.detail` (« Toits, matériaux et ouvertures ») suit l'extrusion
   673 Ko. La grille de relief reste plafonnée à 70 × 70 (pas de 6 m) et la photo
   à 2048 px (0,21 m par pixel).
 
+### 6 quinquies. Toits en photographie aérienne, inclinaison mesurée (2026-12-14)
+- La BD ORTHO est une orthophoto du sol, pas une « vraie ortho » : un toit à la
+  hauteur h y apparaît décalé d'environ k·h. Sur une zone de quelques centaines de
+  mètres, k (mètres de décalage par mètre de hauteur) est à peu près constant.
+- Mesure de k sur la photo elle-même (`geo/imagery.py`) :
+  - on échantillonne les pieds des façades libres (ni mitoyennes ni coupées au
+    bord), tous les 0,5 m, pour les bâtiments d'au moins 4 m ;
+  - pour chaque k candidat (grille de ±0,6 m/m au pas de 0,02, puis affinage au
+    pas de 0,002), on mesure l'intensité moyenne des contours de l'image sous ces
+    points relevés de k·h ;
+  - le meilleur k n'est retenu que s'il dépasse k = 0 de 3 % au moins, avec au
+    moins 200 points. Sinon l'inclinaison est déclarée non mesurable et prise
+    nulle, et la provenance le dit.
+  - Mesuré au Capitole : 0,25 m/m vers le nord (14°), sur 5 412 points, contours
+    renforcés de 23 %. À l'Étoile, la photo est quasi verticale (k ≈ 0).
+- Chaque toit, sauf les volumes simplifiés, reçoit son propre extrait de la photo
+  (JPEG, 512 px au plus), pris à l'endroit où le toit apparaît. Chaque sommet du
+  toit est décalé de k fois sa hauteur, pans compris. Matériau `geo-roof-photo`,
+  provenance `roof_appearance` *observée*, avec le k appliqué. Les codes de
+  matériaux des fichiers fonciers restent dans la provenance.
+- Dépendances ajoutées (`requirements.domain.txt`) : `pillow==13.0.0`, et
+  `numpy==2.5.5`, déjà présent avec shapely, désormais déclaré.
+- Limites : un seul k pour la zone. Une mosaïque de plusieurs clichés peut laisser
+  des toits décalés. Les façades restent des teintes, pas des photos.
+
 ### 7. Provenance par champ, nouvelle opération `provenance.set`
 - **Classes.** Chaque champ porte une classe : `observed` (mesuré), `derived` (dérivé), `estimated` (estimé), `fictional` (fictif) ou `unknown` (inconnu), avec la source et la date de mise à jour.
 - **Composant `provenance` des entités.** Il couvre l'emprise, la hauteur, l'altitude de base, la hauteur et la forme du toit, les matériaux des murs et du toit, les étages et la façade (disposition fictive).
